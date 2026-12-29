@@ -8,6 +8,9 @@ use tokio::time::timeout;
 use crate::error::{Result, ToolError};
 use crate::tool::Tool;
 
+/// Maximum number of bytes of stdout/stderr returned to the caller.
+const MAX_OUTPUT_BYTES: usize = 1024 * 1024; // 1 MB cap
+
 pub struct SystemCommandTool;
 
 #[async_trait]
@@ -109,21 +112,8 @@ impl Tool for SystemCommandTool {
             }
         };
 
-        const MAX_OUTPUT_BYTES: usize = 1024 * 1024; // 1 MB cap
-        let stdout_raw = String::from_utf8_lossy(&output.stdout);
-        let stderr_raw = String::from_utf8_lossy(&output.stderr);
-
-        let stdout = if stdout_raw.len() > MAX_OUTPUT_BYTES {
-            format!("{}... [truncated]", &stdout_raw[..MAX_OUTPUT_BYTES])
-        } else {
-            stdout_raw.into_owned()
-        };
-
-        let stderr = if stderr_raw.len() > MAX_OUTPUT_BYTES {
-            format!("{}... [truncated]", &stderr_raw[..MAX_OUTPUT_BYTES])
-        } else {
-            stderr_raw.into_owned()
-        };
+        let stdout = truncate_output(&output.stdout, MAX_OUTPUT_BYTES);
+        let stderr = truncate_output(&output.stderr, MAX_OUTPUT_BYTES);
 
         Ok(json!({
             "program": program,
@@ -133,5 +123,50 @@ impl Tool for SystemCommandTool {
             "stdout": stdout,
             "stderr": stderr
         }))
+    }
+}
+
+/// Converts raw process output to a `String`, capping it at `max_bytes`.
+///
+/// The cut is moved back to the nearest UTF-8 character boundary, so output
+/// with a multi-byte character straddling the limit cannot panic.
+fn truncate_output(raw: &[u8], max_bytes: usize) -> String {
+    let text = String::from_utf8_lossy(raw);
+    if text.len() <= max_bytes {
+        return text.into_owned();
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}... [truncated]", &text[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_output_is_returned_unchanged() {
+        assert_eq!(truncate_output(b"hello", 16), "hello");
+    }
+
+    #[test]
+    fn truncation_respects_utf8_boundaries() {
+        // "é" is two bytes; a limit of 2 falls inside the second "é".
+        let raw = "aéé".as_bytes();
+        assert_eq!(raw.len(), 5);
+        let out = truncate_output(raw, 2);
+        assert_eq!(out, "a... [truncated]");
+    }
+
+    #[test]
+    fn truncation_at_limit_with_multibyte_output_does_not_panic() {
+        // 4-byte characters guarantee the 1 MB cut lands mid-character.
+        let raw = "\u{1F600}".repeat(MAX_OUTPUT_BYTES / 4 + 1);
+        let shifted = format!("x{raw}");
+        let out = truncate_output(shifted.as_bytes(), MAX_OUTPUT_BYTES);
+        assert!(out.ends_with("... [truncated]"));
+        assert!(out.len() <= MAX_OUTPUT_BYTES + "... [truncated]".len());
     }
 }
