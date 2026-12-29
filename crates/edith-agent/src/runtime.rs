@@ -96,6 +96,10 @@ impl AgentRuntime {
         self.executor.tool_registry()
     }
 
+    pub fn policy_engine(&self) -> &edith_tools::PolicyEngine {
+        self.executor.policy_engine()
+    }
+
     pub fn format_tools_prompt(&self) -> String {
         let descriptors = self.executor.tool_registry().list_descriptors();
         let mut prompt = String::new();

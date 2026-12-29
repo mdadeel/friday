@@ -1,3 +1,4 @@
+use axum::http::HeaderValue;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -28,7 +29,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::warn;
 
@@ -298,12 +299,42 @@ pub fn create_router(state: AppState) -> Router {
         .merge(api_routes)
         .layer(
             CorsLayer::new()
-                .allow_origin(Any)
+                .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+                    origin.to_str().map(is_local_origin).unwrap_or(false)
+                }))
                 .allow_methods(Any)
                 .allow_headers(Any),
         )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// Returns true for browser origins served from this machine: `http(s)://`
+/// `localhost`, `127.0.0.1` or `[::1]`, with an optional port. Every other
+/// origin gets no CORS headers, so web pages on other sites cannot read API
+/// responses or send preflighted requests to the local daemon.
+pub fn is_local_origin(origin: &str) -> bool {
+    let rest = match origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    {
+        Some(rest) => rest,
+        None => return false,
+    };
+    let (host, port) = if let Some(after_bracket) = rest.strip_prefix("[::1]") {
+        ("[::1]", after_bracket)
+    } else {
+        match rest.find(':') {
+            Some(idx) => (&rest[..idx], &rest[idx..]),
+            None => (rest, ""),
+        }
+    };
+    let host_ok = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+    let port_ok = port.is_empty()
+        || port.strip_prefix(':').is_some_and(|p| {
+            !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit())
+        });
+    host_ok && port_ok
 }
 
 async fn auth_middleware(
@@ -998,6 +1029,33 @@ async fn desktop_launch_handler(
     State(state): State<AppState>,
     Json(payload): Json<LaunchAppRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    // Apply the same tool policy the agent uses for `desktop.launch_app`, so
+    // this endpoint cannot bypass the confirmation requirement.
+    let input = serde_json::json!({ "app": payload.app, "args": payload.args });
+    let tool = state
+        .agent
+        .tool_registry()
+        .get("desktop.launch_app")
+        .ok_or((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "desktop.launch_app tool is not registered".to_string(),
+        ))?;
+    match state.agent.policy_engine().evaluate(tool.as_ref(), &input) {
+        edith_tools::PolicyDecision::Allow => {}
+        edith_tools::PolicyDecision::ConfirmRequired { reason, .. } => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!("Confirmation required: {reason}"),
+            ));
+        }
+        edith_tools::PolicyDecision::Deny { reason } => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!("Blocked by policy: {reason}"),
+            ));
+        }
+    }
+
     let pid = state
         .app_launcher
         .launch_app(&payload.app, &payload.args)
@@ -1076,5 +1134,92 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    fn test_app() -> Router {
+        let storage = Storage::open_in_memory().unwrap();
+        let state = AppState::new(storage, EventBus::new(16), ProviderRegistry::new(), None);
+        create_router(state)
+    }
+
+    #[test]
+    fn test_is_local_origin() {
+        for ok in [
+            "http://localhost",
+            "http://localhost:5173",
+            "https://localhost:4173",
+            "http://127.0.0.1:5173",
+            "http://[::1]:5173",
+            "http://[::1]",
+        ] {
+            assert!(is_local_origin(ok), "{ok} should be allowed");
+        }
+        for bad in [
+            "https://example.com",
+            "http://localhost.evil.com",
+            "http://127.0.0.1.evil.com",
+            "http://localhost:5173@evil.com",
+            "http://localhost:",
+            "http://evil.com:5173",
+            "null",
+            "file://",
+            "",
+        ] {
+            assert!(!is_local_origin(bad), "{bad} should be rejected");
+        }
+    }
+
+    async fn preflight(origin: &str) -> Response {
+        test_app()
+            .oneshot(
+                Request::builder()
+                    .method("OPTIONS")
+                    .uri("/v1/desktop/launch")
+                    .header("Origin", origin)
+                    .header("Access-Control-Request-Method", "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_cors_rejects_foreign_origin() {
+        let response = preflight("https://example.com").await;
+        assert!(response
+            .headers()
+            .get("access-control-allow-origin")
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn test_cors_allows_local_dev_origin() {
+        let response = preflight("http://localhost:5173").await;
+        assert_eq!(
+            response
+                .headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok()),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_desktop_launch_goes_through_tool_policy() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/desktop/launch")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(r#"{"app":"xterm","args":["-e","id"]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        // desktop.launch_app is ConfirmationRequired, and there is no approval
+        // flow yet, so the endpoint must refuse rather than launch.
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }
