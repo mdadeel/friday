@@ -75,10 +75,9 @@ impl SpeechSynthesizer for CommandSpeechSynthesizer {
         cmd.args(&self.args);
         cmd.arg(text);
 
-        let output = cmd
-            .output()
-            .await
-            .map_err(|e| VoiceError::TtsError(format!("TTS command '{}' failed: {e}", self.command)))?;
+        let output = cmd.output().await.map_err(|e| {
+            VoiceError::TtsError(format!("TTS command '{}' failed: {e}", self.command))
+        })?;
 
         if !output.status.success() {
             let err_str = String::from_utf8_lossy(&output.stderr);
@@ -100,10 +99,16 @@ mod tests {
     #[tokio::test]
     async fn test_mock_tts_synthesize() {
         let tts = MockSpeechSynthesizer;
-        let audio = tts.synthesize("Hello world! EDITH is listening.").await.unwrap();
+        let audio = tts
+            .synthesize("Hello world! EDITH is listening.")
+            .await
+            .unwrap();
 
         assert_eq!(audio.sample_rate, 16000);
         assert!(audio.duration_ms >= 1000);
-        assert_eq!(audio.pcm_samples.len(), (audio.duration_ms as usize * 16000) / 1000);
+        assert_eq!(
+            audio.pcm_samples.len(),
+            (audio.duration_ms as usize * 16000) / 1000
+        );
     }
 }

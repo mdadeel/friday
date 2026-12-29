@@ -29,7 +29,9 @@ impl ProviderRegistry {
 
     pub async fn list(&self) -> Vec<(String, String)> {
         let map = self.providers.read().await;
-        map.values().map(|p| (p.id().to_string(), p.name().to_string())).collect()
+        map.values()
+            .map(|p| (p.id().to_string(), p.name().to_string()))
+            .collect()
     }
 
     pub async fn check_all_health(&self) -> HashMap<String, Result<ProviderHealth, EdithError>> {

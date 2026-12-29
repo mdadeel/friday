@@ -39,10 +39,7 @@ impl Tool for FsListTool {
     }
 
     async fn execute(&self, input: Value) -> Result<Value> {
-        let path_str = input
-            .get("path")
-            .and_then(|v| v.as_str())
-            .unwrap_or(".");
+        let path_str = input.get("path").and_then(|v| v.as_str()).unwrap_or(".");
 
         let mut read_dir = fs::read_dir(path_str).await.map_err(|e| {
             ToolError::ExecutionFailed(format!("Failed to list directory '{}': {}", path_str, e))
@@ -50,7 +47,10 @@ impl Tool for FsListTool {
 
         let mut entries = Vec::new();
         while let Some(entry) = read_dir.next_entry().await.map_err(|e| {
-            ToolError::ExecutionFailed(format!("Error reading directory entry in '{}': {}", path_str, e))
+            ToolError::ExecutionFailed(format!(
+                "Error reading directory entry in '{}': {}",
+                path_str, e
+            ))
         })? {
             let file_name = entry.file_name().to_string_lossy().to_string();
             let file_type = entry.file_type().await.ok();

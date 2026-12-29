@@ -170,8 +170,9 @@ impl Storage {
             .collect();
 
         if !applied_versions.contains(&1) {
-            conn.execute_batch(MIGRATION_0001)
-                .map_err(|e| EdithError::Storage(format!("Failed to execute migration 0001: {e}")))?;
+            conn.execute_batch(MIGRATION_0001).map_err(|e| {
+                EdithError::Storage(format!("Failed to execute migration 0001: {e}"))
+            })?;
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
                 params![1, "0001_initial_schema", Utc::now().to_rfc3339()],
@@ -180,8 +181,9 @@ impl Storage {
         }
 
         if !applied_versions.contains(&2) {
-            conn.execute_batch(MIGRATION_0002)
-                .map_err(|e| EdithError::Storage(format!("Failed to execute migration 0002: {e}")))?;
+            conn.execute_batch(MIGRATION_0002).map_err(|e| {
+                EdithError::Storage(format!("Failed to execute migration 0002: {e}"))
+            })?;
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
                 params![2, "0002_add_thinking_to_turns", Utc::now().to_rfc3339()],
@@ -190,8 +192,9 @@ impl Storage {
         }
 
         if !applied_versions.contains(&3) {
-            conn.execute_batch(MIGRATION_0003)
-                .map_err(|e| EdithError::Storage(format!("Failed to execute migration 0003: {e}")))?;
+            conn.execute_batch(MIGRATION_0003).map_err(|e| {
+                EdithError::Storage(format!("Failed to execute migration 0003: {e}"))
+            })?;
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
                 params![3, "0003_memory_enhancements", Utc::now().to_rfc3339()],
@@ -287,7 +290,9 @@ impl Storage {
                 .map_err(|e| EdithError::Storage(e.to_string()))?;
 
             if let Some(session) = rows.next() {
-                Ok(Some(session.map_err(|e| EdithError::Storage(e.to_string()))?))
+                Ok(Some(
+                    session.map_err(|e| EdithError::Storage(e.to_string()))?,
+                ))
             } else {
                 Ok(None)
             }
@@ -327,8 +332,11 @@ impl Storage {
                 .map_err(|e| EdithError::Storage(format!("Pool error: {e}")))?;
             conn.execute("DELETE FROM turns WHERE session_id = ?1", params![id])
                 .map_err(|e| EdithError::Storage(format!("Delete session turns error: {e}")))?;
-            conn.execute("UPDATE tasks SET session_id = NULL WHERE session_id = ?1", params![id])
-                .map_err(|e| EdithError::Storage(format!("Unlink session tasks error: {e}")))?;
+            conn.execute(
+                "UPDATE tasks SET session_id = NULL WHERE session_id = ?1",
+                params![id],
+            )
+            .map_err(|e| EdithError::Storage(format!("Unlink session tasks error: {e}")))?;
             conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
                 .map_err(|e| EdithError::Storage(format!("Delete session error: {e}")))?;
             Ok(())
@@ -543,10 +551,16 @@ impl Storage {
         let pool = self.pool.clone();
         let task_id = Id::new().to_string();
         let session_id = session_id.map(|s| s.to_string());
-        let origin_str = serde_json::to_string(&origin).unwrap().trim_matches('"').to_string();
+        let origin_str = serde_json::to_string(&origin)
+            .unwrap()
+            .trim_matches('"')
+            .to_string();
         let objective = objective.to_string();
         let state_str = "discovered".to_string();
-        let priority_str = serde_json::to_string(&priority).unwrap().trim_matches('"').to_string();
+        let priority_str = serde_json::to_string(&priority)
+            .unwrap()
+            .trim_matches('"')
+            .to_string();
         let verification_str = match verification {
             VerificationMode::Mechanical => "mechanical",
             VerificationMode::Evidence => "evidence",
@@ -1178,7 +1192,13 @@ mod tests {
         assert_eq!(session.title, "Test Session");
 
         let turn = storage
-            .append_turn(&session.id, "user", "Hello EDITH", Some("Thinking about greeting"), None)
+            .append_turn(
+                &session.id,
+                "user",
+                "Hello EDITH",
+                Some("Thinking about greeting"),
+                None,
+            )
             .await
             .unwrap();
         assert_eq!(turn.content, "Hello EDITH");
@@ -1189,12 +1209,18 @@ mod tests {
         assert_eq!(turns[0].content, "Hello EDITH");
 
         // 2. Turn editing & retrieval
-        storage.update_turn(&turn.id, "Hello EDITH 2.0").await.unwrap();
+        storage
+            .update_turn(&turn.id, "Hello EDITH 2.0")
+            .await
+            .unwrap();
         let updated_turn = storage.get_turn(&turn.id).await.unwrap().unwrap();
         assert_eq!(updated_turn.content, "Hello EDITH 2.0");
 
         // 3. Session updates & retrieval
-        storage.update_session_title(&session.id, "Updated Briefing").await.unwrap();
+        storage
+            .update_session_title(&session.id, "Updated Briefing")
+            .await
+            .unwrap();
         let fetched_session = storage.get_session(&session.id).await.unwrap().unwrap();
         assert_eq!(fetched_session.title, "Updated Briefing");
 
@@ -1213,7 +1239,10 @@ mod tests {
         assert_eq!(task.objective, "Audit system files");
         assert_eq!(task.state, "discovered");
 
-        storage.update_task_state(&task.id, "completed", Some("completed")).await.unwrap();
+        storage
+            .update_task_state(&task.id, "completed", Some("completed"))
+            .await
+            .unwrap();
         let completed_task = storage.get_task(&task.id).await.unwrap().unwrap();
         assert_eq!(completed_task.state, "completed");
         assert_eq!(completed_task.outcome.as_deref(), Some("completed"));
@@ -1261,11 +1290,20 @@ mod tests {
         assert_eq!(search_res[0].id, memory.id);
 
         let updated_mem = storage
-            .update_memory_item(&memory.id, Some("Owner preferred timezone is Asia/Dhaka"), None, None, None)
+            .update_memory_item(
+                &memory.id,
+                Some("Owner preferred timezone is Asia/Dhaka"),
+                None,
+                None,
+                None,
+            )
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(updated_mem.content, "Owner preferred timezone is Asia/Dhaka");
+        assert_eq!(
+            updated_mem.content,
+            "Owner preferred timezone is Asia/Dhaka"
+        );
 
         // 6. Deletion
         storage.delete_memory_item(&memory.id).await.unwrap();

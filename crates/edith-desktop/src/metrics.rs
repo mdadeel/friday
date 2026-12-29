@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::error::DesktopError;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemMetrics {
@@ -43,10 +43,15 @@ impl SystemMetricsCollector {
     }
 
     pub async fn collect(&self) -> Result<SystemMetrics, DesktopError> {
-        let (cpu_percent, load_avg) = self.collect_cpu_and_load().await.unwrap_or((0.0, [0.0, 0.0, 0.0]));
-        let (mem_total, mem_avail, mem_used, mem_pct) = self.collect_memory().await.unwrap_or((0, 0, 0, 0.0));
+        let (cpu_percent, load_avg) = self
+            .collect_cpu_and_load()
+            .await
+            .unwrap_or((0.0, [0.0, 0.0, 0.0]));
+        let (mem_total, mem_avail, mem_used, mem_pct) =
+            self.collect_memory().await.unwrap_or((0, 0, 0, 0.0));
         let uptime = self.collect_uptime().await.unwrap_or(0);
-        let (disk_total, disk_used, disk_free, disk_pct) = self.collect_disk("/").await.unwrap_or((0, 0, 0, 0.0));
+        let (disk_total, disk_used, disk_free, disk_pct) =
+            self.collect_disk("/").await.unwrap_or((0, 0, 0, 0.0));
         let (os_name, kernel, hostname) = self.collect_os_info().await;
 
         Ok(SystemMetrics {
@@ -94,9 +99,15 @@ impl SystemMetricsCollector {
         let parts: Vec<&str> = content.split_whitespace().collect();
         let mut res = [0.0; 3];
         if parts.len() >= 3 {
-            if let Ok(v) = parts[0].parse::<f64>() { res[0] = v; }
-            if let Ok(v) = parts[1].parse::<f64>() { res[1] = v; }
-            if let Ok(v) = parts[2].parse::<f64>() { res[2] = v; }
+            if let Ok(v) = parts[0].parse::<f64>() {
+                res[0] = v;
+            }
+            if let Ok(v) = parts[1].parse::<f64>() {
+                res[1] = v;
+            }
+            if let Ok(v) = parts[2].parse::<f64>() {
+                res[2] = v;
+            }
         }
         res
     }
@@ -142,16 +153,32 @@ impl SystemMetricsCollector {
 
         for line in content.lines() {
             if line.starts_with("MemTotal:") {
-                total_kb = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                total_kb = line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
             } else if line.starts_with("MemAvailable:") {
-                avail_kb = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                avail_kb = line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
             } else if line.starts_with("MemFree:") {
-                free_kb = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                free_kb = line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
             }
         }
 
         let total_bytes = total_kb * 1024;
-        let avail_bytes = if avail_kb > 0 { avail_kb * 1024 } else { free_kb * 1024 };
+        let avail_bytes = if avail_kb > 0 {
+            avail_kb * 1024
+        } else {
+            free_kb * 1024
+        };
         let used_bytes = total_bytes.saturating_sub(avail_bytes);
         let pct = if total_bytes > 0 {
             (used_bytes as f64 / total_bytes as f64) * 100.0
@@ -291,7 +318,8 @@ Cached:          3000000 kB
 Filesystem     1K-blocks     Used Available Use% Mounted on
 /dev/sda1       10000000  4000000   6000000  40% /
 "#;
-        let (total, used, free, pct) = SystemMetricsCollector::parse_df(sample).expect("valid df output");
+        let (total, used, free, pct) =
+            SystemMetricsCollector::parse_df(sample).expect("valid df output");
         assert_eq!(total, 10000000 * 1024);
         assert_eq!(used, 4000000 * 1024);
         assert_eq!(free, 6000000 * 1024);

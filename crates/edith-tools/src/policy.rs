@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
 use edith_core::{AutonomyClass, SideEffects};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 
 use crate::tool::Tool;
 
@@ -64,7 +64,10 @@ impl PolicyEngine {
         match tool.default_autonomy() {
             AutonomyClass::Blocked => {
                 return PolicyDecision::Deny {
-                    reason: format!("Tool '{}' is classified as permanently Blocked", tool.name()),
+                    reason: format!(
+                        "Tool '{}' is classified as permanently Blocked",
+                        tool.name()
+                    ),
                 };
             }
             AutonomyClass::ConfirmationRequired => {
@@ -114,7 +117,8 @@ impl PolicyEngine {
                     SideEffects::None | SideEffects::Read => PolicyDecision::Allow,
                     SideEffects::Write | SideEffects::Process => PolicyDecision::Allow,
                     SideEffects::System => PolicyDecision::ConfirmRequired {
-                        reason: "System-level modification side effect requires confirmation".to_string(),
+                        reason: "System-level modification side effect requires confirmation"
+                            .to_string(),
                         prompt: format!("Authorize system action '{}'?", tool.name()),
                     },
                     SideEffects::Network => PolicyDecision::Allow,
@@ -128,12 +132,22 @@ impl PolicyEngine {
 
         // Disallow dangerous system paths
         let dangerous_prefixes = [
-            "/etc", "/boot", "/sys", "/proc", "/dev", "/root", "/sbin", "/usr/sbin",
+            "/etc",
+            "/boot",
+            "/sys",
+            "/proc",
+            "/dev",
+            "/root",
+            "/sbin",
+            "/usr/sbin",
         ];
         for prefix in &dangerous_prefixes {
             if raw_path.starts_with(prefix) {
                 return PolicyDecision::Deny {
-                    reason: format!("Access to sensitive system path '{}' is strictly blocked", raw_path),
+                    reason: format!(
+                        "Access to sensitive system path '{}' is strictly blocked",
+                        raw_path
+                    ),
                 };
             }
         }
@@ -144,7 +158,10 @@ impl PolicyEngine {
             if let Ok(canonical) = path.canonicalize() {
                 if !self.is_within_allowed_roots(&canonical) {
                     return PolicyDecision::Deny {
-                        reason: format!("Path traversal outside project roots is blocked: '{}'", raw_path),
+                        reason: format!(
+                            "Path traversal outside project roots is blocked: '{}'",
+                            raw_path
+                        ),
                     };
                 }
             } else if path.is_relative() {
@@ -157,7 +174,8 @@ impl PolicyEngine {
         }
 
         // Sensitive user directories
-        if raw_path.contains("/.ssh") || raw_path.contains("/.gnupg") || raw_path.contains("/.aws") {
+        if raw_path.contains("/.ssh") || raw_path.contains("/.gnupg") || raw_path.contains("/.aws")
+        {
             return PolicyDecision::Deny {
                 reason: "Access to credential and key stores is strictly blocked".to_string(),
             };
@@ -180,7 +198,12 @@ impl PolicyEngine {
             .unwrap_or(program);
 
         // Strictly forbidden shell invocation
-        if base_prog == "sh" || base_prog == "bash" || base_prog == "zsh" || base_prog == "sudo" || base_prog == "su" {
+        if base_prog == "sh"
+            || base_prog == "bash"
+            || base_prog == "zsh"
+            || base_prog == "sudo"
+            || base_prog == "su"
+        {
             return PolicyDecision::Deny {
                 reason: format!("Direct shell interpreter or privileged command '{}' is strictly forbidden by policy", program),
             };
@@ -200,7 +223,11 @@ impl PolicyEngine {
         } else {
             PolicyDecision::ConfirmRequired {
                 reason: format!("Program '{}' is not in the automatic allowlist", program),
-                prompt: format!("Run program '{}' with args: {:?}", program, input.get("args")),
+                prompt: format!(
+                    "Run program '{}' with args: {:?}",
+                    program,
+                    input.get("args")
+                ),
             }
         }
     }
@@ -233,11 +260,21 @@ mod tests {
 
     #[async_trait]
     impl Tool for TestTool {
-        fn name(&self) -> &str { self.name }
-        fn description(&self) -> &str { "Test tool" }
-        fn parameters_schema(&self) -> Value { serde_json::json!({}) }
-        fn side_effects(&self) -> SideEffects { self.side_effects }
-        fn default_autonomy(&self) -> AutonomyClass { self.autonomy }
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &str {
+            "Test tool"
+        }
+        fn parameters_schema(&self) -> Value {
+            serde_json::json!({})
+        }
+        fn side_effects(&self) -> SideEffects {
+            self.side_effects
+        }
+        fn default_autonomy(&self) -> AutonomyClass {
+            self.autonomy
+        }
         async fn execute(&self, _input: Value) -> Result<Value, crate::error::ToolError> {
             Ok(serde_json::json!({"status": "ok"}))
         }
@@ -275,7 +312,10 @@ mod tests {
             autonomy: AutonomyClass::Automatic,
             side_effects: SideEffects::Process,
         };
-        let decision = engine.evaluate(&tool, &serde_json::json!({"program": "bash", "args": ["-c", "ls"]}));
+        let decision = engine.evaluate(
+            &tool,
+            &serde_json::json!({"program": "bash", "args": ["-c", "ls"]}),
+        );
         assert!(matches!(decision, PolicyDecision::Deny { .. }));
     }
 
@@ -287,7 +327,10 @@ mod tests {
             autonomy: AutonomyClass::Automatic,
             side_effects: SideEffects::Process,
         };
-        let decision = engine.evaluate(&tool, &serde_json::json!({"program": "git", "args": ["status"]}));
+        let decision = engine.evaluate(
+            &tool,
+            &serde_json::json!({"program": "git", "args": ["status"]}),
+        );
         assert_eq!(decision, PolicyDecision::Allow);
     }
 }

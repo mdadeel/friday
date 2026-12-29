@@ -58,10 +58,7 @@ impl Tool for WebSearchTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| ToolError::InvalidParameters("Missing 'query' parameter".to_string()))?;
 
-        let limit = input
-            .get("limit")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(5) as usize;
+        let limit = input.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
 
         let results = self
             .service
@@ -145,7 +142,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_web_search_tool() {
-        let service = Arc::new(SearchService::new(vec![Arc::new(MockSearchProvider::default())]));
+        let service = Arc::new(SearchService::new(vec![Arc::new(
+            MockSearchProvider::default(),
+        )]));
         let tool = WebSearchTool::new(service);
 
         let input = json!({ "query": "Rust Tokio async", "limit": 2 });
@@ -154,6 +153,9 @@ mod tests {
         assert!(res.is_array());
         let arr = res.as_array().unwrap();
         assert_eq!(arr.len(), 2);
-        assert!(arr[0]["title"].as_str().unwrap().contains("Rust Tokio async"));
+        assert!(arr[0]["title"]
+            .as_str()
+            .unwrap()
+            .contains("Rust Tokio async"));
     }
 }

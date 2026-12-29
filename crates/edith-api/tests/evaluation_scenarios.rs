@@ -44,7 +44,9 @@ async fn test_evaluation_scenario_1_tier0_math_and_time() {
                 .method("POST")
                 .uri(format!("/v1/sessions/{session_id}/messages"))
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"text": "calculate (100 - 25) * 4", "source": "text"}"#))
+                .body(Body::from(
+                    r#"{"text": "calculate (100 - 25) * 4", "source": "text"}"#,
+                ))
                 .unwrap(),
         )
         .await
@@ -59,7 +61,9 @@ async fn test_evaluation_scenario_1_tier0_math_and_time() {
                 .method("POST")
                 .uri(format!("/v1/sessions/{session_id}/messages"))
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"text": "what time is it", "source": "text"}"#))
+                .body(Body::from(
+                    r#"{"text": "what time is it", "source": "text"}"#,
+                ))
                 .unwrap(),
         )
         .await
@@ -139,7 +143,9 @@ async fn test_evaluation_scenario_3_ssrf_defense_and_evidence() {
                 .method("POST")
                 .uri("/v1/search/fetch")
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"url": "http://169.254.169.254/latest/meta-data"}"#))
+                .body(Body::from(
+                    r#"{"url": "http://169.254.169.254/latest/meta-data"}"#,
+                ))
                 .unwrap(),
         )
         .await

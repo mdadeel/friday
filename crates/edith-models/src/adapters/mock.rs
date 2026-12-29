@@ -65,7 +65,9 @@ impl ModelProvider for MockProvider {
 
     async fn complete(&self, request: ModelRequest) -> Result<ModelResponse, EdithError> {
         if self.should_fail.load(Ordering::SeqCst) {
-            return Err(EdithError::Internal("Simulated model inference failure".to_string()));
+            return Err(EdithError::Internal(
+                "Simulated model inference failure".to_string(),
+            ));
         }
 
         let user_text = request
@@ -94,7 +96,9 @@ impl ModelProvider for MockProvider {
 
     async fn complete_stream(&self, _request: ModelRequest) -> Result<StreamResult, EdithError> {
         if self.should_fail.load(Ordering::SeqCst) {
-            return Err(EdithError::Internal("Simulated model stream failure".to_string()));
+            return Err(EdithError::Internal(
+                "Simulated model stream failure".to_string(),
+            ));
         }
 
         let chunks = vec![

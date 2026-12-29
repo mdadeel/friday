@@ -84,8 +84,14 @@ impl SafeWebFetcher {
         let response = self
             .client
             .get(url.as_str())
-            .header("User-Agent", "EDITH-Research-Bot/2.0 (+https://github.com/mdadeel/friday)")
-            .header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8")
+            .header(
+                "User-Agent",
+                "EDITH-Research-Bot/2.0 (+https://github.com/mdadeel/friday)",
+            )
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+            )
             .send()
             .await
             .map_err(|e| SearchError::Network(format!("HTTP request failed: {e}")))?;
@@ -143,8 +149,12 @@ mod tests {
     fn test_ssrf_blocking_prohibits_private_ips_and_localhost() {
         let fetcher = SafeWebFetcher::default();
 
-        assert!(fetcher.validate_url("http://localhost:8080/secret").is_err());
-        assert!(fetcher.validate_url("http://127.0.0.1:4242/v1/status").is_err());
+        assert!(fetcher
+            .validate_url("http://localhost:8080/secret")
+            .is_err());
+        assert!(fetcher
+            .validate_url("http://127.0.0.1:4242/v1/status")
+            .is_err());
         assert!(fetcher.validate_url("http://192.168.1.1/admin").is_err());
         assert!(fetcher.validate_url("http://10.0.0.1/internal").is_err());
         assert!(fetcher.validate_url("http://172.16.0.5/api").is_err());
@@ -157,7 +167,9 @@ mod tests {
         let fetcher = SafeWebFetcher::default();
 
         assert!(fetcher.validate_url("https://www.rust-lang.org").is_ok());
-        assert!(fetcher.validate_url("https://crates.io/crates/tokio").is_ok());
+        assert!(fetcher
+            .validate_url("https://crates.io/crates/tokio")
+            .is_ok());
         assert!(fetcher.validate_url("http://example.com/docs").is_ok());
     }
 }

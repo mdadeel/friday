@@ -31,11 +31,7 @@ pub struct PlanStep {
 }
 
 impl PlanStep {
-    pub fn new(
-        title: impl Into<String>,
-        capability: impl Into<String>,
-        params: Value,
-    ) -> Self {
+    pub fn new(title: impl Into<String>, capability: impl Into<String>, params: Value) -> Self {
         Self {
             id: Id::new().to_string(),
             title: title.into(),
@@ -70,7 +66,11 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn new(task_id: impl Into<String>, objective: impl Into<String>, steps: Vec<PlanStep>) -> Self {
+    pub fn new(
+        task_id: impl Into<String>,
+        objective: impl Into<String>,
+        steps: Vec<PlanStep>,
+    ) -> Self {
         Self {
             id: Id::new().to_string(),
             task_id: task_id.into(),
@@ -91,9 +91,15 @@ impl Plan {
             in_degree.insert(step.id.clone(), step.depends_on.len());
             for dep in &step.depends_on {
                 if !all_ids.contains(dep) {
-                    return Err(format!("Step '{}' depends on unknown step '{}'", step.id, dep));
+                    return Err(format!(
+                        "Step '{}' depends on unknown step '{}'",
+                        step.id, dep
+                    ));
                 }
-                dependents.entry(dep.clone()).or_default().push(step.id.clone());
+                dependents
+                    .entry(dep.clone())
+                    .or_default()
+                    .push(step.id.clone());
             }
         }
 
@@ -161,7 +167,11 @@ mod tests {
             .with_dependency(&step2b_id);
         let step3_id = step3.id.clone();
 
-        let plan = Plan::new("task-1", "Generate report", vec![step1, step2a, step2b, step3]);
+        let plan = Plan::new(
+            "task-1",
+            "Generate report",
+            vec![step1, step2a, step2b, step3],
+        );
 
         let waves = plan.compute_waves().unwrap();
         assert_eq!(waves.len(), 3);

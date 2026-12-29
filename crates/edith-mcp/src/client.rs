@@ -1,8 +1,8 @@
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
-use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
@@ -83,9 +83,10 @@ impl StdioMcpClient {
             McpError::Transport(err_msg)
         })?;
 
-        let stdin = child.stdin.take().ok_or_else(|| {
-            McpError::Transport("Failed to capture MCP server stdin".to_string())
-        })?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| McpError::Transport("Failed to capture MCP server stdin".to_string()))?;
 
         let stdout = child.stdout.take().ok_or_else(|| {
             McpError::Transport("Failed to capture MCP server stdout".to_string())
@@ -117,7 +118,8 @@ impl StdioMcpClient {
         tracing::info!(server_id = %self.config.id, init_response = ?init_res, "MCP server initialized");
 
         // Send notifications/initialized
-        self.send_notification("notifications/initialized", None).await?;
+        self.send_notification("notifications/initialized", None)
+            .await?;
 
         self.status = ServerStatus::Ready;
         Ok(())
@@ -126,9 +128,9 @@ impl StdioMcpClient {
     /// List tools advertised by the server.
     pub async fn list_tools(&self) -> Result<Vec<McpToolDefinition>> {
         let res = self.send_request("tools/list", Some(json!({}))).await?;
-        let tools_val = res
-            .get("tools")
-            .ok_or_else(|| McpError::Protocol("Missing 'tools' field in tools/list response".to_string()))?;
+        let tools_val = res.get("tools").ok_or_else(|| {
+            McpError::Protocol("Missing 'tools' field in tools/list response".to_string())
+        })?;
 
         let tools: Vec<McpToolDefinition> = serde_json::from_value(tools_val.clone())?;
         Ok(tools)
@@ -214,7 +216,9 @@ impl StdioMcpClient {
         }
 
         if line.trim().is_empty() {
-            return Err(McpError::Transport("Empty response received from MCP server".to_string()));
+            return Err(McpError::Transport(
+                "Empty response received from MCP server".to_string(),
+            ));
         }
 
         let response: JsonRpcResponse = serde_json::from_str(&line)?;

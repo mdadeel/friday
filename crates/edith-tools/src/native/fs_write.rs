@@ -1,7 +1,7 @@
-use std::path::Path;
 use async_trait::async_trait;
 use edith_core::{AutonomyClass, SideEffects};
 use serde_json::{json, Value};
+use std::path::Path;
 use tokio::fs;
 
 use crate::error::{Result, ToolError};
@@ -53,7 +53,9 @@ impl Tool for FsWriteTool {
         let content = input
             .get("content")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| ToolError::InvalidParameters("Missing 'content' argument".to_string()))?;
+            .ok_or_else(|| {
+                ToolError::InvalidParameters("Missing 'content' argument".to_string())
+            })?;
 
         let path = Path::new(path_str);
         if let Some(parent) = path.parent() {

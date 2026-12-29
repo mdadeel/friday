@@ -1,7 +1,7 @@
-use std::time::Duration;
 use async_trait::async_trait;
 use edith_core::{AutonomyClass, SideEffects};
 use serde_json::{json, Value};
+use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::timeout;
 
@@ -58,7 +58,9 @@ impl Tool for SystemCommandTool {
         let program = input
             .get("program")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| ToolError::InvalidParameters("Missing 'program' argument".to_string()))?;
+            .ok_or_else(|| {
+                ToolError::InvalidParameters("Missing 'program' argument".to_string())
+            })?;
 
         let args: Vec<String> = input
             .get("args")

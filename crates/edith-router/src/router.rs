@@ -71,7 +71,10 @@ impl ModelRouter {
                         Tier::T1,
                         "ollama".to_string(),
                         "qwen3:0.6b".to_string(),
-                        vec![("ollama".to_string(), "qwen3:4b".to_string()), ("mock".to_string(), "mock-fast".to_string())],
+                        vec![
+                            ("ollama".to_string(), "qwen3:4b".to_string()),
+                            ("mock".to_string(), "mock-fast".to_string()),
+                        ],
                     )
                 } else if has_mock {
                     (
@@ -95,7 +98,10 @@ impl ModelRouter {
                         Tier::T2,
                         "ollama".to_string(),
                         "qwen3:4b".to_string(),
-                        vec![("ollama".to_string(), "qwen3:0.6b".to_string()), ("mock".to_string(), "mock-reasoning".to_string())],
+                        vec![
+                            ("ollama".to_string(), "qwen3:0.6b".to_string()),
+                            ("mock".to_string(), "mock-reasoning".to_string()),
+                        ],
                     )
                 } else if has_mock {
                     (

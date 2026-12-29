@@ -54,7 +54,11 @@ impl ExecutionEngine {
         &self.policy_engine
     }
 
-    pub async fn register_handler(&self, capability: impl Into<String>, handler: Arc<dyn StepHandler>) {
+    pub async fn register_handler(
+        &self,
+        capability: impl Into<String>,
+        handler: Arc<dyn StepHandler>,
+    ) {
         let mut map = self.handlers.write().await;
         map.insert(capability.into(), handler);
     }
@@ -138,7 +142,12 @@ impl ExecutionEngine {
                 match exec_result {
                     Ok(output) => {
                         // Run verification
-                        match VerificationEngine::verify_step(step.verification, Some(&output), None, false) {
+                        match VerificationEngine::verify_step(
+                            step.verification,
+                            Some(&output),
+                            None,
+                            false,
+                        ) {
                             Ok(_) => {
                                 step.status = StepStatus::Completed;
                                 step.output = Some(output.clone());
@@ -298,6 +307,11 @@ mod tests {
 
         let out2 = plan.steps[1].output.as_ref().unwrap();
         assert_eq!(out2.get("success").unwrap(), true);
-        assert!(out2.get("stdout").unwrap().as_str().unwrap().contains("EDITH_AGENT_TOOLS_ACTIVE"));
+        assert!(out2
+            .get("stdout")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("EDITH_AGENT_TOOLS_ACTIVE"));
     }
 }

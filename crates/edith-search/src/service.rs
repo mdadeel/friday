@@ -50,10 +50,16 @@ impl SearchService {
             match provider.search(query, limit).await {
                 Ok(results) if !results.is_empty() => return Ok(results),
                 Ok(_) => {
-                    debug!("Provider '{}' returned empty results, attempting fallback", provider.id());
+                    debug!(
+                        "Provider '{}' returned empty results, attempting fallback",
+                        provider.id()
+                    );
                 }
                 Err(e) => {
-                    warn!("Provider '{}' failed: {e}, attempting fallback", provider.id());
+                    warn!(
+                        "Provider '{}' failed: {e}, attempting fallback",
+                        provider.id()
+                    );
                     last_err = Some(e);
                 }
             }

@@ -99,13 +99,17 @@ mod tests {
 
     #[test]
     fn test_tier3_workhorse_cloud_classification() {
-        let res = ComplexityClassifier::classify("Please refactor this entire module across crates", 0);
+        let res =
+            ComplexityClassifier::classify("Please refactor this entire module across crates", 0);
         assert_eq!(res.tier, Tier::T3);
     }
 
     #[test]
     fn test_tier4_frontier_cloud_classification() {
-        let res = ComplexityClassifier::classify("Perform a security audit and threat model on our auth flow", 0);
+        let res = ComplexityClassifier::classify(
+            "Perform a security audit and threat model on our auth flow",
+            0,
+        );
         assert_eq!(res.tier, Tier::T4);
     }
 }

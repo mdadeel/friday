@@ -1,4 +1,6 @@
-use crate::types::{ModelCapabilities, ModelRequest, ModelResponse, ModelStreamChunk, ProviderHealth};
+use crate::types::{
+    ModelCapabilities, ModelRequest, ModelResponse, ModelStreamChunk, ProviderHealth,
+};
 use async_trait::async_trait;
 use edith_core::EdithError;
 use futures_util::Stream;

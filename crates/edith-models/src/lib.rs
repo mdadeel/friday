@@ -49,7 +49,10 @@ mod tests {
 
         registry.register(mock.clone()).await;
 
-        let retrieved = registry.get("test-mock").await.expect("Should retrieve registered provider");
+        let retrieved = registry
+            .get("test-mock")
+            .await
+            .expect("Should retrieve registered provider");
         assert_eq!(retrieved.id(), "test-mock");
 
         let health_map = registry.check_all_health().await;

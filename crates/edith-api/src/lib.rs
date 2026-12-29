@@ -12,17 +12,17 @@ use axum::{
 use chrono::Utc;
 use edith_agent::AgentRuntime;
 use edith_core::{Provenance, TaskOrigin, TaskPriority, VerificationMode};
-use edith_events::{EventBus, EventEnvelope};
-use edith_models::ProviderRegistry;
-use edith_storage::Storage;
-use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
-use edith_search::{SearchService, WebFetchTool, WebSearchTool};
-use edith_voice::{MockSpeechRecognizer, MockSpeechSynthesizer, VoiceManager, VoiceStatus};
 use edith_desktop::{
     AppLauncher, DesktopActiveWindowTool, DesktopLaunchAppTool, DesktopListAppsTool,
     DesktopSystemMetricsTool, LinuxDesktopInspector, SystemMetricsCollector, WindowInspector,
 };
+use edith_events::{EventBus, EventEnvelope};
+use edith_models::ProviderRegistry;
+use edith_search::{SearchService, WebFetchTool, WebSearchTool};
+use edith_storage::Storage;
+use edith_voice::{MockSpeechRecognizer, MockSpeechSynthesizer, VoiceManager, VoiceStatus};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -62,10 +62,18 @@ impl AppState {
         let mut tool_registry = edith_tools::ToolRegistry::with_builtins();
         tool_registry.register(Arc::new(WebSearchTool::new(search.clone())));
         tool_registry.register(Arc::new(WebFetchTool::new(search.clone())));
-        tool_registry.register(Arc::new(DesktopSystemMetricsTool::with_collector(metrics_collector.clone())));
-        tool_registry.register(Arc::new(DesktopListAppsTool::with_launcher(app_launcher.clone())));
-        tool_registry.register(Arc::new(DesktopLaunchAppTool::with_launcher(app_launcher.clone())));
-        tool_registry.register(Arc::new(DesktopActiveWindowTool::with_inspector(window_inspector.clone())));
+        tool_registry.register(Arc::new(DesktopSystemMetricsTool::with_collector(
+            metrics_collector.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopListAppsTool::with_launcher(
+            app_launcher.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopLaunchAppTool::with_launcher(
+            app_launcher.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopActiveWindowTool::with_inspector(
+            window_inspector.clone(),
+        )));
 
         let agent = AgentRuntime::with_tools(
             storage.clone(),
@@ -233,7 +241,10 @@ pub fn create_router(state: AppState) -> Router {
 
     let api_routes = Router::new()
         .route("/v1/status", get(status_handler))
-        .route("/v1/sessions", get(list_sessions_handler).post(create_session_handler))
+        .route(
+            "/v1/sessions",
+            get(list_sessions_handler).post(create_session_handler),
+        )
         .route(
             "/v1/sessions/{id}",
             get(get_session_handler)
@@ -448,11 +459,20 @@ async fn create_memory_item_handler(
     let item = state
         .agent
         .memory()
-        .record_semantic_fact(&payload.content, payload.structured, provenance, confidence, importance)
+        .record_semantic_fact(
+            &payload.content,
+            payload.structured,
+            provenance,
+            confidence,
+            importance,
+        )
         .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    Ok((StatusCode::CREATED, Json(serde_json::to_value(item).unwrap())))
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::to_value(item).unwrap()),
+    ))
 }
 
 async fn update_memory_item_handler(
@@ -471,7 +491,12 @@ async fn update_memory_item_handler(
         )
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Memory item '{}' not found", id)))?;
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                format!("Memory item '{}' not found", id),
+            )
+        })?;
 
     Ok(Json(serde_json::to_value(updated).unwrap()))
 }
@@ -489,7 +514,10 @@ async fn delete_memory_item_handler(
     if deleted {
         Ok(StatusCode::OK)
     } else {
-        Err((StatusCode::NOT_FOUND, format!("Memory item '{}' not found", id)))
+        Err((
+            StatusCode::NOT_FOUND,
+            format!("Memory item '{}' not found", id),
+        ))
     }
 }
 
@@ -513,7 +541,10 @@ async fn create_session_handler(
         .create_session(&payload.title)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok((StatusCode::CREATED, Json(serde_json::to_value(session).unwrap())))
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::to_value(session).unwrap()),
+    ))
 }
 
 async fn get_session_handler(
@@ -562,7 +593,9 @@ async fn delete_session_handler(
                 .delete_session(&id)
                 .await
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            Ok(Json(serde_json::json!({ "deleted": true, "session_id": id })))
+            Ok(Json(
+                serde_json::json!({ "deleted": true, "session_id": id }),
+            ))
         }
         Ok(None) => Err((StatusCode::NOT_FOUND, "Session not found".to_string())),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
@@ -627,7 +660,9 @@ async fn delete_turn_handler(
                 .delete_turn(&turn_id)
                 .await
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            Ok(Json(serde_json::json!({ "deleted": true, "turn_id": turn_id })))
+            Ok(Json(
+                serde_json::json!({ "deleted": true, "turn_id": turn_id }),
+            ))
         }
         Ok(None) => Err((StatusCode::NOT_FOUND, "Turn not found".to_string())),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
@@ -859,9 +894,10 @@ async fn voice_audio_handler(
         .push_audio_frame(&req.samples)
         .await
         .map_err(|e| match e {
-            edith_voice::VoiceError::MicrophoneClosed(s) => {
-                (StatusCode::BAD_REQUEST, format!("Microphone closed in state {s:?}"))
-            }
+            edith_voice::VoiceError::MicrophoneClosed(s) => (
+                StatusCode::BAD_REQUEST,
+                format!("Microphone closed in state {s:?}"),
+            ),
             _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         })?;
 
@@ -904,18 +940,14 @@ async fn fetch_handler(
     State(state): State<AppState>,
     Json(req): Json<FetchRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let doc = state
-        .search
-        .fetch(&req.url)
-        .await
-        .map_err(|e| match e {
-            edith_search::SearchError::SsrfBlocked(msg) => (StatusCode::FORBIDDEN, msg),
-            edith_search::SearchError::InvalidUrl(msg) => (StatusCode::BAD_REQUEST, msg),
-            edith_search::SearchError::ContentTooLarge { .. } => {
-                (StatusCode::PAYLOAD_TOO_LARGE, e.to_string())
-            }
-            _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        })?;
+    let doc = state.search.fetch(&req.url).await.map_err(|e| match e {
+        edith_search::SearchError::SsrfBlocked(msg) => (StatusCode::FORBIDDEN, msg),
+        edith_search::SearchError::InvalidUrl(msg) => (StatusCode::BAD_REQUEST, msg),
+        edith_search::SearchError::ContentTooLarge { .. } => {
+            (StatusCode::PAYLOAD_TOO_LARGE, e.to_string())
+        }
+        _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    })?;
     Ok(Json(serde_json::to_value(doc).unwrap_or_default()))
 }
 
@@ -940,11 +972,12 @@ async fn evidence_handler(
 async fn desktop_metrics_handler(
     State(state): State<AppState>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let metrics = state
-        .metrics_collector
-        .collect()
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to collect metrics: {}", e)))?;
+    let metrics = state.metrics_collector.collect().await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to collect metrics: {}", e),
+        )
+    })?;
     Ok(Json(serde_json::to_value(metrics).unwrap_or_default()))
 }
 
@@ -984,7 +1017,12 @@ async fn desktop_window_handler(
         .window_inspector
         .get_active_window()
         .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Window inspection failed: {}", e)))?;
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Window inspection failed: {}", e),
+            )
+        })?;
     Ok(Json(serde_json::to_value(window).unwrap_or_default()))
 }
 

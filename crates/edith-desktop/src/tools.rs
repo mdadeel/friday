@@ -1,9 +1,9 @@
-use std::sync::Arc;
 use async_trait::async_trait;
-use serde_json::{json, Value};
 use edith_core::{AutonomyClass, SideEffects};
 use edith_tools::error::{Result as ToolResult, ToolError};
 use edith_tools::tool::Tool;
+use serde_json::{json, Value};
+use std::sync::Arc;
 
 use crate::apps::AppLauncher;
 use crate::metrics::SystemMetricsCollector;
@@ -58,11 +58,9 @@ impl Tool for DesktopSystemMetricsTool {
     }
 
     async fn execute(&self, _params: Value) -> ToolResult<Value> {
-        let metrics = self
-            .collector
-            .collect()
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(format!("Failed to collect system metrics: {}", e)))?;
+        let metrics = self.collector.collect().await.map_err(|e| {
+            ToolError::ExecutionFailed(format!("Failed to collect system metrics: {}", e))
+        })?;
 
         serde_json::to_value(&metrics)
             .map_err(|e| ToolError::ExecutionFailed(format!("Failed to serialize metrics: {}", e)))
@@ -208,11 +206,9 @@ impl Tool for DesktopLaunchAppTool {
             })
             .unwrap_or_default();
 
-        let pid = self
-            .launcher
-            .launch_app(app, &args)
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(format!("Failed to launch '{}': {}", app, e)))?;
+        let pid = self.launcher.launch_app(app, &args).await.map_err(|e| {
+            ToolError::ExecutionFailed(format!("Failed to launch '{}': {}", app, e))
+        })?;
 
         Ok(json!({
             "app": app,
@@ -271,14 +267,13 @@ impl Tool for DesktopActiveWindowTool {
     }
 
     async fn execute(&self, _params: Value) -> ToolResult<Value> {
-        let window = self
-            .inspector
-            .get_active_window()
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(format!("Failed to inspect desktop window: {}", e)))?;
+        let window = self.inspector.get_active_window().await.map_err(|e| {
+            ToolError::ExecutionFailed(format!("Failed to inspect desktop window: {}", e))
+        })?;
 
-        serde_json::to_value(&window)
-            .map_err(|e| ToolError::ExecutionFailed(format!("Failed to serialize window info: {}", e)))
+        serde_json::to_value(&window).map_err(|e| {
+            ToolError::ExecutionFailed(format!("Failed to serialize window info: {}", e))
+        })
     }
 }
 
@@ -290,7 +285,10 @@ mod tests {
     #[tokio::test]
     async fn test_desktop_metrics_tool() {
         let tool = DesktopSystemMetricsTool::new();
-        let result = tool.execute(json!({})).await.expect("metrics tool executes");
+        let result = tool
+            .execute(json!({}))
+            .await
+            .expect("metrics tool executes");
         assert!(result.get("uptime_seconds").is_some());
         assert!(result.get("memory_total_bytes").is_some());
     }
