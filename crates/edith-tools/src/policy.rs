@@ -217,9 +217,31 @@ impl PolicyEngine {
             };
         }
 
-        // Check against allowlisted programs
-        if self.allowlisted_programs.iter().any(|p| p == base_prog) {
+        // The working directory must stay inside the allowed roots.
+        if let Some(cwd) = input.get("cwd").and_then(|v| v.as_str()) {
+            if let Some(decision) = self.evaluate_cwd(cwd) {
+                return decision;
+            }
+        }
+
+        // Check against allowlisted programs. Only a bare program name (resolved
+        // through PATH) can match: `/tmp/x/git` or `./git` is a different binary
+        // that merely shares a basename with an allowlisted program.
+        let is_bare_name = !program.is_empty() && !program.contains(['/', '\\']);
+        if is_bare_name && self.allowlisted_programs.iter().any(|p| p == program) {
             PolicyDecision::Allow
+        } else if !is_bare_name {
+            PolicyDecision::ConfirmRequired {
+                reason: format!(
+                    "Program '{}' is given as a path; only bare allowlisted names run automatically",
+                    program
+                ),
+                prompt: format!(
+                    "Run program '{}' with args: {:?}",
+                    program,
+                    input.get("args")
+                ),
+            }
         } else {
             PolicyDecision::ConfirmRequired {
                 reason: format!("Program '{}' is not in the automatic allowlist", program),
@@ -230,6 +252,51 @@ impl PolicyEngine {
                 ),
             }
         }
+    }
+
+    /// Checks a command's working directory. Returns `None` when it is inside
+    /// the allowed roots, otherwise the decision to return.
+    fn evaluate_cwd(&self, raw_cwd: &str) -> Option<PolicyDecision> {
+        let canonical = match Path::new(raw_cwd).canonicalize() {
+            Ok(path) => path,
+            Err(_) => {
+                return Some(PolicyDecision::Deny {
+                    reason: format!(
+                        "Working directory '{}' does not exist or cannot be resolved",
+                        raw_cwd
+                    ),
+                });
+            }
+        };
+        if self.is_within_allowed_roots_canonical(&canonical) {
+            None
+        } else {
+            Some(PolicyDecision::ConfirmRequired {
+                reason: format!(
+                    "Working directory '{}' is outside the project root",
+                    raw_cwd
+                ),
+                prompt: format!(
+                    "Allow running a command in outside directory '{}'?",
+                    raw_cwd
+                ),
+            })
+        }
+    }
+
+    /// Like `is_within_allowed_roots`, but also compares against the canonical
+    /// form of each root so symlinked roots (e.g. `/tmp` on macOS) still match.
+    fn is_within_allowed_roots_canonical(&self, canonical: &Path) -> bool {
+        if self.allowed_roots.is_empty() {
+            return true;
+        }
+        self.allowed_roots.iter().any(|root| {
+            canonical.starts_with(root)
+                || root
+                    .canonicalize()
+                    .map(|r| canonical.starts_with(r))
+                    .unwrap_or(false)
+        })
     }
 
     fn is_within_allowed_roots(&self, path: &Path) -> bool {
@@ -332,5 +399,81 @@ mod tests {
             &serde_json::json!({"program": "git", "args": ["status"]}),
         );
         assert_eq!(decision, PolicyDecision::Allow);
+    }
+
+    fn command_tool() -> TestTool {
+        TestTool {
+            name: "system.execute_command",
+            autonomy: AutonomyClass::Automatic,
+            side_effects: SideEffects::Process,
+        }
+    }
+
+    #[test]
+    fn test_path_qualified_program_does_not_match_allowlist() {
+        let engine = PolicyEngine::default();
+        let tool = command_tool();
+        for program in ["/tmp/x/git", "./git", "../git", "bin/git"] {
+            let decision = engine.evaluate(&tool, &serde_json::json!({"program": program}));
+            assert!(
+                matches!(decision, PolicyDecision::ConfirmRequired { .. }),
+                "{program} should not be auto-allowed, got {decision:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_path_qualified_shell_still_denied() {
+        let engine = PolicyEngine::default();
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "/bin/bash"}),
+        );
+        assert!(matches!(decision, PolicyDecision::Deny { .. }));
+    }
+
+    #[test]
+    fn test_command_cwd_inside_root_allowed() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": sub.to_str().unwrap()}),
+        );
+        assert_eq!(decision, PolicyDecision::Allow);
+    }
+
+    #[test]
+    fn test_command_cwd_outside_root_requires_confirmation() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": outside.path().to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::ConfirmRequired { .. }));
+
+        // Escaping the root through `..` is caught after canonicalisation.
+        let escaping = root.path().join("..");
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": escaping.to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::ConfirmRequired { .. }));
+    }
+
+    #[test]
+    fn test_command_missing_cwd_denied() {
+        let root = tempfile::tempdir().unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let missing = root.path().join("does-not-exist");
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": missing.to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::Deny { .. }));
     }
 }
