@@ -2,7 +2,7 @@ use crate::error::{EdithError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EdithConfig {
     #[serde(default)]
     pub server: ServerConfig,
@@ -14,18 +14,6 @@ pub struct EdithConfig {
     pub security: SecurityConfig,
     #[serde(default)]
     pub voice: VoiceConfig,
-}
-
-impl Default for EdithConfig {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            storage: StorageConfig::default(),
-            models: ModelsConfig::default(),
-            security: SecurityConfig::default(),
-            voice: VoiceConfig::default(),
-        }
-    }
 }
 
 impl EdithConfig {
@@ -53,18 +41,13 @@ pub struct ServerConfig {
     pub auth_token: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransportMode {
     Unix,
     Tcp,
+    #[default]
     Both,
-}
-
-impl Default for TransportMode {
-    fn default() -> Self {
-        TransportMode::Both
-    }
 }
 
 fn default_socket_path() -> PathBuf {

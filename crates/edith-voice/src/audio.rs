@@ -78,7 +78,10 @@ impl AudioMetrics {
             -90.0
         } else {
             let db = 20.0 * (rms / 32767.0).log10();
-            db.max(-90.0).min(0.0)
+            // max/min (not clamp) deliberately maps NaN to -90 dB.
+            #[allow(clippy::manual_clamp)]
+            let db = db.max(-90.0).min(0.0);
+            db
         }
     }
 }

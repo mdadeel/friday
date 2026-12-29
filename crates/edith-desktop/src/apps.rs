@@ -76,7 +76,7 @@ impl AppLauncher {
         }
 
         let mut app_list: Vec<AppInfo> = apps.into_values().collect();
-        app_list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        app_list.sort_by_key(|a| a.name.to_lowercase());
         app_list
     }
 
@@ -153,10 +153,8 @@ impl AppLauncher {
                     "Terminal" => {
                         terminal = val.eq_ignore_ascii_case("true");
                     }
-                    "NoDisplay" => {
-                        if val.eq_ignore_ascii_case("true") {
-                            no_display = true;
-                        }
+                    "NoDisplay" if val.eq_ignore_ascii_case("true") => {
+                        no_display = true;
                     }
                     _ => {}
                 }
@@ -210,7 +208,7 @@ impl AppLauncher {
                     || app
                         .generic_name
                         .as_ref()
-                        .map_or(false, |gn| gn.to_lowercase().contains(&q))
+                        .is_some_and(|gn| gn.to_lowercase().contains(&q))
             })
             .collect()
     }

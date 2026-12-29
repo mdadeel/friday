@@ -735,6 +735,7 @@ impl Storage {
 
     // --- Route Decisions Repository ---
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn record_route_decision(
         &self,
         task_id: &str,
@@ -836,6 +837,7 @@ impl Storage {
 
     // --- Memory Repository ---
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_memory_item(
         &self,
         category: &str,

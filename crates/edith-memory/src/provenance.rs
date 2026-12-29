@@ -52,6 +52,8 @@ impl MemoryGatekeeper {
         user_confirmed: bool,
     ) -> f32 {
         if user_confirmed {
+            // max/min (not clamp) deliberately maps a NaN confidence to 0.95.
+            #[allow(clippy::manual_clamp)]
             return confidence.max(0.95).min(1.0);
         }
 
