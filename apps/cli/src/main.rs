@@ -1,5 +1,7 @@
+use edith_core::EdithConfig;
 use serde_json::Value;
 use std::env;
+use std::path::PathBuf;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -8,11 +10,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let base_url =
         env::var("EDITH_API_URL").unwrap_or_else(|_| "http://127.0.0.1:4242".to_string());
-    let token = env::var("EDITH_TOKEN").ok().or_else(|| {
-        std::fs::read_to_string("/tmp/edith/token")
-            .ok()
-            .map(|s| s.trim().to_string())
-    });
+    let token = env::var("EDITH_TOKEN").ok().or_else(read_daemon_token);
 
     let client = reqwest::Client::new();
 
@@ -190,4 +188,58 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+/// Loads the same configuration the daemon uses: `$EDITH_CONFIG`, or
+/// `edith.toml` in the working directory, falling back to the defaults.
+fn load_config() -> EdithConfig {
+    let config_path = env::var("EDITH_CONFIG").unwrap_or_else(|_| "edith.toml".to_string());
+    if std::path::Path::new(&config_path).exists() {
+        match EdithConfig::load_from_file(&config_path) {
+            Ok(config) => return config,
+            // The error text is not printed: it can quote lines of the file.
+            Err(_) => eprintln!("Warning: could not parse {config_path}; using defaults"),
+        }
+    }
+    EdithConfig::default()
+}
+
+/// Path of the token file written by the daemon (next to its Unix socket).
+fn daemon_token_path(config: &EdithConfig) -> Option<PathBuf> {
+    config.server.token_path()
+}
+
+/// Reads the bearer token the daemon stored for local clients.
+fn read_daemon_token() -> Option<String> {
+    let path = daemon_token_path(&load_config())?;
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_path_follows_configured_socket_dir() {
+        let config = EdithConfig::load_from_str(
+            "[server]\nsocket_path = \"/run/user/1000/edith/api.sock\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            daemon_token_path(&config),
+            Some(PathBuf::from("/run/user/1000/edith/token"))
+        );
+    }
+
+    #[test]
+    fn token_path_matches_daemon_default() {
+        // The daemon writes the token next to the default socket path, which is
+        // under $XDG_RUNTIME_DIR when set; it is no longer a hard-coded /tmp path.
+        let config = EdithConfig::default();
+        let expected = config.server.socket_path.parent().unwrap().join("token");
+        assert_eq!(daemon_token_path(&config), Some(expected));
+    }
 }

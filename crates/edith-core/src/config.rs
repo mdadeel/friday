@@ -83,6 +83,14 @@ fn default_tcp_port() -> u16 {
     4242
 }
 
+impl ServerConfig {
+    /// Path of the file where the daemon stores its bearer token for local
+    /// clients: `token` next to the Unix socket.
+    pub fn token_path(&self) -> Option<PathBuf> {
+        self.socket_path.parent().map(|dir| dir.join("token"))
+    }
+}
+
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
@@ -231,5 +239,22 @@ impl Default for VoiceConfig {
             barge_in_ms: default_barge_in_ms(),
             whisper_url: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_path_sits_next_to_socket() {
+        let config = EdithConfig::load_from_str(
+            "[server]\nsocket_path = \"/run/user/1000/edith/api.sock\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config.server.token_path(),
+            Some(PathBuf::from("/run/user/1000/edith/token"))
+        );
     }
 }
