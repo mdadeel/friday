@@ -16,7 +16,10 @@ impl TaskStateMachine {
         }
 
         // Terminal states cannot transition to anything
-        if matches!(current, TaskState::Completed | TaskState::Failed | TaskState::Cancelled) {
+        if matches!(
+            current,
+            TaskState::Completed | TaskState::Failed | TaskState::Cancelled
+        ) {
             return Err(EdithError::Agent(format!(
                 "Cannot transition from terminal state '{:?}' to '{:?}'",
                 current, target
@@ -56,21 +59,19 @@ impl TaskStateMachine {
             }
 
             // Verifying can move to Completed (if verified), Executing (re-plan/retry), Failed, or Cancelled
-            (TaskState::Verifying, TaskState::Completed) => {
-                match verification_mode {
-                    VerificationMode::Mechanical | VerificationMode::Evidence => {
-                        if !has_evidence {
-                            Err(EdithError::Agent(
-                                "Evidence verification required before completing task".to_string(),
-                            ))
-                        } else {
-                            Ok(())
-                        }
+            (TaskState::Verifying, TaskState::Completed) => match verification_mode {
+                VerificationMode::Mechanical | VerificationMode::Evidence => {
+                    if !has_evidence {
+                        Err(EdithError::Agent(
+                            "Evidence verification required before completing task".to_string(),
+                        ))
+                    } else {
+                        Ok(())
                     }
-                    VerificationMode::UserConfirmed => Ok(()),
-                    VerificationMode::NoneDeclared => Ok(()),
                 }
-            }
+                VerificationMode::UserConfirmed => Ok(()),
+                VerificationMode::NoneDeclared => Ok(()),
+            },
             (TaskState::Verifying, TaskState::Executing)
             | (TaskState::Verifying, TaskState::Failed)
             | (TaskState::Verifying, TaskState::Cancelled) => Ok(()),
@@ -94,21 +95,24 @@ mod tests {
             TaskState::Planning,
             VerificationMode::Mechanical,
             false,
-        ).is_ok());
+        )
+        .is_ok());
 
         assert!(TaskStateMachine::can_transition(
             TaskState::Planning,
             TaskState::Executing,
             VerificationMode::Mechanical,
             false,
-        ).is_ok());
+        )
+        .is_ok());
 
         assert!(TaskStateMachine::can_transition(
             TaskState::Executing,
             TaskState::Verifying,
             VerificationMode::Mechanical,
             false,
-        ).is_ok());
+        )
+        .is_ok());
 
         // Verifying requires evidence for Mechanical verification
         assert!(TaskStateMachine::can_transition(
@@ -116,14 +120,16 @@ mod tests {
             TaskState::Completed,
             VerificationMode::Mechanical,
             false,
-        ).is_err());
+        )
+        .is_err());
 
         assert!(TaskStateMachine::can_transition(
             TaskState::Verifying,
             TaskState::Completed,
             VerificationMode::Mechanical,
             true,
-        ).is_ok());
+        )
+        .is_ok());
     }
 
     #[test]
@@ -133,20 +139,23 @@ mod tests {
             TaskState::Executing,
             VerificationMode::Mechanical,
             true,
-        ).is_err());
+        )
+        .is_err());
 
         assert!(TaskStateMachine::can_transition(
             TaskState::Failed,
             TaskState::Planning,
             VerificationMode::Mechanical,
             true,
-        ).is_err());
+        )
+        .is_err());
 
         assert!(TaskStateMachine::can_transition(
             TaskState::Cancelled,
             TaskState::Executing,
             VerificationMode::Mechanical,
             true,
-        ).is_err());
+        )
+        .is_err());
     }
 }

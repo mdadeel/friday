@@ -58,17 +58,15 @@ impl MemoryService {
             .await
             .map_err(|e| MemoryError::Storage(e.to_string()))?;
 
-        self.event_bus.publish(
-            EventEnvelope::new(
-                "memory.written",
-                serde_json::json!({
-                    "id": record.id,
-                    "category": record.category,
-                    "provenance": record.provenance,
-                    "content": record.content,
-                }),
-            )
-        );
+        self.event_bus.publish(EventEnvelope::new(
+            "memory.written",
+            serde_json::json!({
+                "id": record.id,
+                "category": record.category,
+                "provenance": record.provenance,
+                "content": record.content,
+            }),
+        ));
 
         Ok(record)
     }
@@ -144,27 +142,19 @@ impl MemoryService {
 
         let updated = self
             .storage
-            .update_memory_item(
-                &existing.id,
-                None,
-                Some("active"),
-                Some(0.95),
-                Some(true),
-            )
+            .update_memory_item(&existing.id, None, Some("active"), Some(0.95), Some(true))
             .await
             .map_err(|e| MemoryError::Storage(e.to_string()))?
             .ok_or_else(|| MemoryError::NotFound(id.to_string()))?;
 
-        self.event_bus.publish(
-            EventEnvelope::new(
-                "memory.confirmed",
-                serde_json::json!({
-                    "id": updated.id,
-                    "confidence": updated.confidence,
-                    "user_confirmed": updated.user_confirmed,
-                }),
-            )
-        );
+        self.event_bus.publish(EventEnvelope::new(
+            "memory.confirmed",
+            serde_json::json!({
+                "id": updated.id,
+                "confidence": updated.confidence,
+                "user_confirmed": updated.user_confirmed,
+            }),
+        ));
 
         Ok(updated)
     }
@@ -178,7 +168,11 @@ impl MemoryService {
     }
 
     /// List memories with optional category or status filters.
-    pub async fn list(&self, category: Option<&str>, status: Option<&str>) -> Result<Vec<MemoryItemRecord>> {
+    pub async fn list(
+        &self,
+        category: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<Vec<MemoryItemRecord>> {
         self.storage
             .list_memory_items(category, status)
             .await

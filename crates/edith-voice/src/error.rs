@@ -16,10 +16,7 @@ pub enum VoiceError {
     TtsError(String),
 
     #[error("Invalid voice state transition from {from:?} to {to:?}")]
-    InvalidStateTransition {
-        from: VoiceState,
-        to: VoiceState,
-    },
+    InvalidStateTransition { from: VoiceState, to: VoiceState },
 
     #[error("Microphone capture is closed in state {0:?}")]
     MicrophoneClosed(VoiceState),

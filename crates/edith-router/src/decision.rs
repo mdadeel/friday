@@ -32,6 +32,7 @@ impl RouteDecision {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn model_route(
         task_id: impl Into<String>,
         tier: Tier,

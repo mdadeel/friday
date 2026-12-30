@@ -1,3 +1,4 @@
+use crate::asr::{SpeechRecognizer, TranscriptionResult};
 use crate::audio::{AudioMetrics, AudioRingBuffer};
 use crate::barge_in::BargeInController;
 use crate::error::{Result, VoiceError};
@@ -5,7 +6,6 @@ use crate::segmenter::SentenceSegmenter;
 use crate::state::{VoiceState, VoiceStateMachine};
 use crate::tts::{AudioData, SpeechSynthesizer};
 use crate::vad::{VadConfig, VadEvent, VoiceActivityDetector};
-use crate::asr::{SpeechRecognizer, TranscriptionResult};
 use edith_core::config::VoiceConfig;
 use edith_events::{EventBus, EventEnvelope};
 use serde::{Deserialize, Serialize};
@@ -378,7 +378,10 @@ mod tests {
         let manager = VoiceManager::new(config, None, asr, tts);
 
         // Simulate EDITH speaking
-        manager.transition_state(VoiceState::Speaking).await.unwrap();
+        manager
+            .transition_state(VoiceState::Speaking)
+            .await
+            .unwrap();
         manager.barge_in.start_playback();
         assert_eq!(manager.current_state().await, VoiceState::Speaking);
         assert!(manager.is_mic_active().await); // Listening for barge-in
@@ -405,6 +408,9 @@ mod tests {
 
         let frame = vec![100i16; 480];
         let err = manager.push_audio_frame(&frame).await.unwrap_err();
-        assert!(matches!(err, VoiceError::MicrophoneClosed(VoiceState::Idle)));
+        assert!(matches!(
+            err,
+            VoiceError::MicrophoneClosed(VoiceState::Idle)
+        ));
     }
 }

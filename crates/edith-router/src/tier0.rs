@@ -77,7 +77,9 @@ impl Tier0Matcher {
             let expr = caps.get(1).map(|m| m.as_str().trim()).unwrap_or("");
             // Ensure expression actually has digits and at least one operator
             if expr.chars().any(|c| c.is_ascii_digit())
-                && expr.chars().any(|c| matches!(c, '+' | '-' | '*' | '/' | '^'))
+                && expr
+                    .chars()
+                    .any(|c| matches!(c, '+' | '-' | '*' | '/' | '^'))
             {
                 if let Ok(result) = evaluate_simple_math(expr) {
                     return Some(Tier0Result {

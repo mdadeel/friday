@@ -92,7 +92,11 @@ impl SpeechRecognizer for MockSpeechRecognizer {
             txt
         } else {
             let duration_ms = (samples.len() as u64 * 1000) / sample_rate as u64;
-            format!("Spoken audio captured: {} samples ({}ms)", samples.len(), duration_ms)
+            format!(
+                "Spoken audio captured: {} samples ({}ms)",
+                samples.len(),
+                duration_ms
+            )
         };
 
         Ok(TranscriptionResult {
@@ -184,7 +188,8 @@ mod tests {
         assert_eq!(res.confidence, 0.95);
         assert!(res.text.contains("16000 samples (1000ms)"));
 
-        mock.set_next_response("What is the status of the server?".to_string()).await;
+        mock.set_next_response("What is the status of the server?".to_string())
+            .await;
         let res2 = mock.transcribe(&samples, 16000).await.unwrap();
         assert_eq!(res2.text, "What is the status of the server?");
     }

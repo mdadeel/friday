@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
 use edith_core::{AutonomyClass, SideEffects};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 
 use crate::tool::Tool;
 
@@ -64,7 +64,10 @@ impl PolicyEngine {
         match tool.default_autonomy() {
             AutonomyClass::Blocked => {
                 return PolicyDecision::Deny {
-                    reason: format!("Tool '{}' is classified as permanently Blocked", tool.name()),
+                    reason: format!(
+                        "Tool '{}' is classified as permanently Blocked",
+                        tool.name()
+                    ),
                 };
             }
             AutonomyClass::ConfirmationRequired => {
@@ -114,7 +117,8 @@ impl PolicyEngine {
                     SideEffects::None | SideEffects::Read => PolicyDecision::Allow,
                     SideEffects::Write | SideEffects::Process => PolicyDecision::Allow,
                     SideEffects::System => PolicyDecision::ConfirmRequired {
-                        reason: "System-level modification side effect requires confirmation".to_string(),
+                        reason: "System-level modification side effect requires confirmation"
+                            .to_string(),
                         prompt: format!("Authorize system action '{}'?", tool.name()),
                     },
                     SideEffects::Network => PolicyDecision::Allow,
@@ -128,12 +132,22 @@ impl PolicyEngine {
 
         // Disallow dangerous system paths
         let dangerous_prefixes = [
-            "/etc", "/boot", "/sys", "/proc", "/dev", "/root", "/sbin", "/usr/sbin",
+            "/etc",
+            "/boot",
+            "/sys",
+            "/proc",
+            "/dev",
+            "/root",
+            "/sbin",
+            "/usr/sbin",
         ];
         for prefix in &dangerous_prefixes {
             if raw_path.starts_with(prefix) {
                 return PolicyDecision::Deny {
-                    reason: format!("Access to sensitive system path '{}' is strictly blocked", raw_path),
+                    reason: format!(
+                        "Access to sensitive system path '{}' is strictly blocked",
+                        raw_path
+                    ),
                 };
             }
         }
@@ -144,7 +158,10 @@ impl PolicyEngine {
             if let Ok(canonical) = path.canonicalize() {
                 if !self.is_within_allowed_roots(&canonical) {
                     return PolicyDecision::Deny {
-                        reason: format!("Path traversal outside project roots is blocked: '{}'", raw_path),
+                        reason: format!(
+                            "Path traversal outside project roots is blocked: '{}'",
+                            raw_path
+                        ),
                     };
                 }
             } else if path.is_relative() {
@@ -157,7 +174,8 @@ impl PolicyEngine {
         }
 
         // Sensitive user directories
-        if raw_path.contains("/.ssh") || raw_path.contains("/.gnupg") || raw_path.contains("/.aws") {
+        if raw_path.contains("/.ssh") || raw_path.contains("/.gnupg") || raw_path.contains("/.aws")
+        {
             return PolicyDecision::Deny {
                 reason: "Access to credential and key stores is strictly blocked".to_string(),
             };
@@ -180,7 +198,12 @@ impl PolicyEngine {
             .unwrap_or(program);
 
         // Strictly forbidden shell invocation
-        if base_prog == "sh" || base_prog == "bash" || base_prog == "zsh" || base_prog == "sudo" || base_prog == "su" {
+        if base_prog == "sh"
+            || base_prog == "bash"
+            || base_prog == "zsh"
+            || base_prog == "sudo"
+            || base_prog == "su"
+        {
             return PolicyDecision::Deny {
                 reason: format!("Direct shell interpreter or privileged command '{}' is strictly forbidden by policy", program),
             };
@@ -194,15 +217,86 @@ impl PolicyEngine {
             };
         }
 
-        // Check against allowlisted programs
-        if self.allowlisted_programs.iter().any(|p| p == base_prog) {
+        // The working directory must stay inside the allowed roots.
+        if let Some(cwd) = input.get("cwd").and_then(|v| v.as_str()) {
+            if let Some(decision) = self.evaluate_cwd(cwd) {
+                return decision;
+            }
+        }
+
+        // Check against allowlisted programs. Only a bare program name (resolved
+        // through PATH) can match: `/tmp/x/git` or `./git` is a different binary
+        // that merely shares a basename with an allowlisted program.
+        let is_bare_name = !program.is_empty() && !program.contains(['/', '\\']);
+        if is_bare_name && self.allowlisted_programs.iter().any(|p| p == program) {
             PolicyDecision::Allow
+        } else if !is_bare_name {
+            PolicyDecision::ConfirmRequired {
+                reason: format!(
+                    "Program '{}' is given as a path; only bare allowlisted names run automatically",
+                    program
+                ),
+                prompt: format!(
+                    "Run program '{}' with args: {:?}",
+                    program,
+                    input.get("args")
+                ),
+            }
         } else {
             PolicyDecision::ConfirmRequired {
                 reason: format!("Program '{}' is not in the automatic allowlist", program),
-                prompt: format!("Run program '{}' with args: {:?}", program, input.get("args")),
+                prompt: format!(
+                    "Run program '{}' with args: {:?}",
+                    program,
+                    input.get("args")
+                ),
             }
         }
+    }
+
+    /// Checks a command's working directory. Returns `None` when it is inside
+    /// the allowed roots, otherwise the decision to return.
+    fn evaluate_cwd(&self, raw_cwd: &str) -> Option<PolicyDecision> {
+        let canonical = match Path::new(raw_cwd).canonicalize() {
+            Ok(path) => path,
+            Err(_) => {
+                return Some(PolicyDecision::Deny {
+                    reason: format!(
+                        "Working directory '{}' does not exist or cannot be resolved",
+                        raw_cwd
+                    ),
+                });
+            }
+        };
+        if self.is_within_allowed_roots_canonical(&canonical) {
+            None
+        } else {
+            Some(PolicyDecision::ConfirmRequired {
+                reason: format!(
+                    "Working directory '{}' is outside the project root",
+                    raw_cwd
+                ),
+                prompt: format!(
+                    "Allow running a command in outside directory '{}'?",
+                    raw_cwd
+                ),
+            })
+        }
+    }
+
+    /// Like `is_within_allowed_roots`, but also compares against the canonical
+    /// form of each root so symlinked roots (e.g. `/tmp` on macOS) still match.
+    fn is_within_allowed_roots_canonical(&self, canonical: &Path) -> bool {
+        if self.allowed_roots.is_empty() {
+            return true;
+        }
+        self.allowed_roots.iter().any(|root| {
+            canonical.starts_with(root)
+                || root
+                    .canonicalize()
+                    .map(|r| canonical.starts_with(r))
+                    .unwrap_or(false)
+        })
     }
 
     fn is_within_allowed_roots(&self, path: &Path) -> bool {
@@ -233,11 +327,21 @@ mod tests {
 
     #[async_trait]
     impl Tool for TestTool {
-        fn name(&self) -> &str { self.name }
-        fn description(&self) -> &str { "Test tool" }
-        fn parameters_schema(&self) -> Value { serde_json::json!({}) }
-        fn side_effects(&self) -> SideEffects { self.side_effects }
-        fn default_autonomy(&self) -> AutonomyClass { self.autonomy }
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &str {
+            "Test tool"
+        }
+        fn parameters_schema(&self) -> Value {
+            serde_json::json!({})
+        }
+        fn side_effects(&self) -> SideEffects {
+            self.side_effects
+        }
+        fn default_autonomy(&self) -> AutonomyClass {
+            self.autonomy
+        }
         async fn execute(&self, _input: Value) -> Result<Value, crate::error::ToolError> {
             Ok(serde_json::json!({"status": "ok"}))
         }
@@ -275,7 +379,10 @@ mod tests {
             autonomy: AutonomyClass::Automatic,
             side_effects: SideEffects::Process,
         };
-        let decision = engine.evaluate(&tool, &serde_json::json!({"program": "bash", "args": ["-c", "ls"]}));
+        let decision = engine.evaluate(
+            &tool,
+            &serde_json::json!({"program": "bash", "args": ["-c", "ls"]}),
+        );
         assert!(matches!(decision, PolicyDecision::Deny { .. }));
     }
 
@@ -287,7 +394,86 @@ mod tests {
             autonomy: AutonomyClass::Automatic,
             side_effects: SideEffects::Process,
         };
-        let decision = engine.evaluate(&tool, &serde_json::json!({"program": "git", "args": ["status"]}));
+        let decision = engine.evaluate(
+            &tool,
+            &serde_json::json!({"program": "git", "args": ["status"]}),
+        );
         assert_eq!(decision, PolicyDecision::Allow);
+    }
+
+    fn command_tool() -> TestTool {
+        TestTool {
+            name: "system.execute_command",
+            autonomy: AutonomyClass::Automatic,
+            side_effects: SideEffects::Process,
+        }
+    }
+
+    #[test]
+    fn test_path_qualified_program_does_not_match_allowlist() {
+        let engine = PolicyEngine::default();
+        let tool = command_tool();
+        for program in ["/tmp/x/git", "./git", "../git", "bin/git"] {
+            let decision = engine.evaluate(&tool, &serde_json::json!({"program": program}));
+            assert!(
+                matches!(decision, PolicyDecision::ConfirmRequired { .. }),
+                "{program} should not be auto-allowed, got {decision:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_path_qualified_shell_still_denied() {
+        let engine = PolicyEngine::default();
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "/bin/bash"}),
+        );
+        assert!(matches!(decision, PolicyDecision::Deny { .. }));
+    }
+
+    #[test]
+    fn test_command_cwd_inside_root_allowed() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": sub.to_str().unwrap()}),
+        );
+        assert_eq!(decision, PolicyDecision::Allow);
+    }
+
+    #[test]
+    fn test_command_cwd_outside_root_requires_confirmation() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": outside.path().to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::ConfirmRequired { .. }));
+
+        // Escaping the root through `..` is caught after canonicalisation.
+        let escaping = root.path().join("..");
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": escaping.to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::ConfirmRequired { .. }));
+    }
+
+    #[test]
+    fn test_command_missing_cwd_denied() {
+        let root = tempfile::tempdir().unwrap();
+        let engine = PolicyEngine::new(vec![root.path().to_path_buf()]);
+        let missing = root.path().join("does-not-exist");
+        let decision = engine.evaluate(
+            &command_tool(),
+            &serde_json::json!({"program": "ls", "cwd": missing.to_str().unwrap()}),
+        );
+        assert!(matches!(decision, PolicyDecision::Deny { .. }));
     }
 }

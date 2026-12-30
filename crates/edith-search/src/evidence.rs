@@ -32,7 +32,12 @@ impl EvidenceVerifier {
             .iter()
             .find(|b| b.text.contains(trimmed_quote))
             .map(|b| b.id.clone())
-            .unwrap_or_else(|| format!("{}:0", doc.content_hash.chars().take(12).collect::<String>()));
+            .unwrap_or_else(|| {
+                format!(
+                    "{}:0",
+                    doc.content_hash.chars().take(12).collect::<String>()
+                )
+            });
 
         Ok(EvidenceSpan {
             claim: claim.into(),
@@ -54,7 +59,8 @@ mod tests {
         let doc = ContentExtractor::extract(html, "https://rust-lang.org", 200);
 
         let quote = "memory safety without a garbage collector";
-        let span = EvidenceVerifier::verify_span(&doc, "Rust is memory-safe without GC", quote).unwrap();
+        let span =
+            EvidenceVerifier::verify_span(&doc, "Rust is memory-safe without GC", quote).unwrap();
 
         assert!(span.verified);
         assert_eq!(span.quote, quote);

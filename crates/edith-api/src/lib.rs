@@ -1,3 +1,4 @@
+use axum::http::HeaderValue;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -12,23 +13,23 @@ use axum::{
 use chrono::Utc;
 use edith_agent::AgentRuntime;
 use edith_core::{Provenance, TaskOrigin, TaskPriority, VerificationMode};
-use edith_events::{EventBus, EventEnvelope};
-use edith_models::ProviderRegistry;
-use edith_storage::Storage;
-use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
-use edith_search::{SearchService, WebFetchTool, WebSearchTool};
-use edith_voice::{MockSpeechRecognizer, MockSpeechSynthesizer, VoiceManager, VoiceStatus};
 use edith_desktop::{
     AppLauncher, DesktopActiveWindowTool, DesktopLaunchAppTool, DesktopListAppsTool,
     DesktopSystemMetricsTool, LinuxDesktopInspector, SystemMetricsCollector, WindowInspector,
 };
+use edith_events::{EventBus, EventEnvelope};
+use edith_models::ProviderRegistry;
+use edith_search::{SearchService, WebFetchTool, WebSearchTool};
+use edith_storage::Storage;
+use edith_voice::{MockSpeechRecognizer, MockSpeechSynthesizer, VoiceManager, VoiceStatus};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::warn;
 
@@ -62,10 +63,18 @@ impl AppState {
         let mut tool_registry = edith_tools::ToolRegistry::with_builtins();
         tool_registry.register(Arc::new(WebSearchTool::new(search.clone())));
         tool_registry.register(Arc::new(WebFetchTool::new(search.clone())));
-        tool_registry.register(Arc::new(DesktopSystemMetricsTool::with_collector(metrics_collector.clone())));
-        tool_registry.register(Arc::new(DesktopListAppsTool::with_launcher(app_launcher.clone())));
-        tool_registry.register(Arc::new(DesktopLaunchAppTool::with_launcher(app_launcher.clone())));
-        tool_registry.register(Arc::new(DesktopActiveWindowTool::with_inspector(window_inspector.clone())));
+        tool_registry.register(Arc::new(DesktopSystemMetricsTool::with_collector(
+            metrics_collector.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopListAppsTool::with_launcher(
+            app_launcher.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopLaunchAppTool::with_launcher(
+            app_launcher.clone(),
+        )));
+        tool_registry.register(Arc::new(DesktopActiveWindowTool::with_inspector(
+            window_inspector.clone(),
+        )));
 
         let agent = AgentRuntime::with_tools(
             storage.clone(),
@@ -233,7 +242,10 @@ pub fn create_router(state: AppState) -> Router {
 
     let api_routes = Router::new()
         .route("/v1/status", get(status_handler))
-        .route("/v1/sessions", get(list_sessions_handler).post(create_session_handler))
+        .route(
+            "/v1/sessions",
+            get(list_sessions_handler).post(create_session_handler),
+        )
         .route(
             "/v1/sessions/{id}",
             get(get_session_handler)
@@ -287,12 +299,42 @@ pub fn create_router(state: AppState) -> Router {
         .merge(api_routes)
         .layer(
             CorsLayer::new()
-                .allow_origin(Any)
+                .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+                    origin.to_str().map(is_local_origin).unwrap_or(false)
+                }))
                 .allow_methods(Any)
                 .allow_headers(Any),
         )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// Returns true for browser origins served from this machine: `http(s)://`
+/// `localhost`, `127.0.0.1` or `[::1]`, with an optional port. Every other
+/// origin gets no CORS headers, so web pages on other sites cannot read API
+/// responses or send preflighted requests to the local daemon.
+pub fn is_local_origin(origin: &str) -> bool {
+    let rest = match origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    {
+        Some(rest) => rest,
+        None => return false,
+    };
+    let (host, port) = if let Some(after_bracket) = rest.strip_prefix("[::1]") {
+        ("[::1]", after_bracket)
+    } else {
+        match rest.find(':') {
+            Some(idx) => (&rest[..idx], &rest[idx..]),
+            None => (rest, ""),
+        }
+    };
+    let host_ok = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+    let port_ok = port.is_empty()
+        || port.strip_prefix(':').is_some_and(|p| {
+            !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit())
+        });
+    host_ok && port_ok
 }
 
 async fn auth_middleware(
@@ -448,11 +490,20 @@ async fn create_memory_item_handler(
     let item = state
         .agent
         .memory()
-        .record_semantic_fact(&payload.content, payload.structured, provenance, confidence, importance)
+        .record_semantic_fact(
+            &payload.content,
+            payload.structured,
+            provenance,
+            confidence,
+            importance,
+        )
         .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    Ok((StatusCode::CREATED, Json(serde_json::to_value(item).unwrap())))
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::to_value(item).unwrap()),
+    ))
 }
 
 async fn update_memory_item_handler(
@@ -471,7 +522,12 @@ async fn update_memory_item_handler(
         )
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Memory item '{}' not found", id)))?;
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                format!("Memory item '{}' not found", id),
+            )
+        })?;
 
     Ok(Json(serde_json::to_value(updated).unwrap()))
 }
@@ -489,7 +545,10 @@ async fn delete_memory_item_handler(
     if deleted {
         Ok(StatusCode::OK)
     } else {
-        Err((StatusCode::NOT_FOUND, format!("Memory item '{}' not found", id)))
+        Err((
+            StatusCode::NOT_FOUND,
+            format!("Memory item '{}' not found", id),
+        ))
     }
 }
 
@@ -513,7 +572,10 @@ async fn create_session_handler(
         .create_session(&payload.title)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok((StatusCode::CREATED, Json(serde_json::to_value(session).unwrap())))
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::to_value(session).unwrap()),
+    ))
 }
 
 async fn get_session_handler(
@@ -562,7 +624,9 @@ async fn delete_session_handler(
                 .delete_session(&id)
                 .await
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            Ok(Json(serde_json::json!({ "deleted": true, "session_id": id })))
+            Ok(Json(
+                serde_json::json!({ "deleted": true, "session_id": id }),
+            ))
         }
         Ok(None) => Err((StatusCode::NOT_FOUND, "Session not found".to_string())),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
@@ -627,7 +691,9 @@ async fn delete_turn_handler(
                 .delete_turn(&turn_id)
                 .await
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-            Ok(Json(serde_json::json!({ "deleted": true, "turn_id": turn_id })))
+            Ok(Json(
+                serde_json::json!({ "deleted": true, "turn_id": turn_id }),
+            ))
         }
         Ok(None) => Err((StatusCode::NOT_FOUND, "Turn not found".to_string())),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
@@ -859,9 +925,10 @@ async fn voice_audio_handler(
         .push_audio_frame(&req.samples)
         .await
         .map_err(|e| match e {
-            edith_voice::VoiceError::MicrophoneClosed(s) => {
-                (StatusCode::BAD_REQUEST, format!("Microphone closed in state {s:?}"))
-            }
+            edith_voice::VoiceError::MicrophoneClosed(s) => (
+                StatusCode::BAD_REQUEST,
+                format!("Microphone closed in state {s:?}"),
+            ),
             _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         })?;
 
@@ -904,18 +971,14 @@ async fn fetch_handler(
     State(state): State<AppState>,
     Json(req): Json<FetchRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let doc = state
-        .search
-        .fetch(&req.url)
-        .await
-        .map_err(|e| match e {
-            edith_search::SearchError::SsrfBlocked(msg) => (StatusCode::FORBIDDEN, msg),
-            edith_search::SearchError::InvalidUrl(msg) => (StatusCode::BAD_REQUEST, msg),
-            edith_search::SearchError::ContentTooLarge { .. } => {
-                (StatusCode::PAYLOAD_TOO_LARGE, e.to_string())
-            }
-            _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        })?;
+    let doc = state.search.fetch(&req.url).await.map_err(|e| match e {
+        edith_search::SearchError::SsrfBlocked(msg) => (StatusCode::FORBIDDEN, msg),
+        edith_search::SearchError::InvalidUrl(msg) => (StatusCode::BAD_REQUEST, msg),
+        edith_search::SearchError::ContentTooLarge { .. } => {
+            (StatusCode::PAYLOAD_TOO_LARGE, e.to_string())
+        }
+        _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    })?;
     Ok(Json(serde_json::to_value(doc).unwrap_or_default()))
 }
 
@@ -940,11 +1003,12 @@ async fn evidence_handler(
 async fn desktop_metrics_handler(
     State(state): State<AppState>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let metrics = state
-        .metrics_collector
-        .collect()
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to collect metrics: {}", e)))?;
+    let metrics = state.metrics_collector.collect().await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to collect metrics: {}", e),
+        )
+    })?;
     Ok(Json(serde_json::to_value(metrics).unwrap_or_default()))
 }
 
@@ -965,6 +1029,33 @@ async fn desktop_launch_handler(
     State(state): State<AppState>,
     Json(payload): Json<LaunchAppRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    // Apply the same tool policy the agent uses for `desktop.launch_app`, so
+    // this endpoint cannot bypass the confirmation requirement.
+    let input = serde_json::json!({ "app": payload.app, "args": payload.args });
+    let tool = state
+        .agent
+        .tool_registry()
+        .get("desktop.launch_app")
+        .ok_or((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "desktop.launch_app tool is not registered".to_string(),
+        ))?;
+    match state.agent.policy_engine().evaluate(tool.as_ref(), &input) {
+        edith_tools::PolicyDecision::Allow => {}
+        edith_tools::PolicyDecision::ConfirmRequired { reason, .. } => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!("Confirmation required: {reason}"),
+            ));
+        }
+        edith_tools::PolicyDecision::Deny { reason } => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!("Blocked by policy: {reason}"),
+            ));
+        }
+    }
+
     let pid = state
         .app_launcher
         .launch_app(&payload.app, &payload.args)
@@ -984,7 +1075,12 @@ async fn desktop_window_handler(
         .window_inspector
         .get_active_window()
         .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Window inspection failed: {}", e)))?;
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Window inspection failed: {}", e),
+            )
+        })?;
     Ok(Json(serde_json::to_value(window).unwrap_or_default()))
 }
 
@@ -1038,5 +1134,92 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    fn test_app() -> Router {
+        let storage = Storage::open_in_memory().unwrap();
+        let state = AppState::new(storage, EventBus::new(16), ProviderRegistry::new(), None);
+        create_router(state)
+    }
+
+    #[test]
+    fn test_is_local_origin() {
+        for ok in [
+            "http://localhost",
+            "http://localhost:5173",
+            "https://localhost:4173",
+            "http://127.0.0.1:5173",
+            "http://[::1]:5173",
+            "http://[::1]",
+        ] {
+            assert!(is_local_origin(ok), "{ok} should be allowed");
+        }
+        for bad in [
+            "https://example.com",
+            "http://localhost.evil.com",
+            "http://127.0.0.1.evil.com",
+            "http://localhost:5173@evil.com",
+            "http://localhost:",
+            "http://evil.com:5173",
+            "null",
+            "file://",
+            "",
+        ] {
+            assert!(!is_local_origin(bad), "{bad} should be rejected");
+        }
+    }
+
+    async fn preflight(origin: &str) -> Response {
+        test_app()
+            .oneshot(
+                Request::builder()
+                    .method("OPTIONS")
+                    .uri("/v1/desktop/launch")
+                    .header("Origin", origin)
+                    .header("Access-Control-Request-Method", "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_cors_rejects_foreign_origin() {
+        let response = preflight("https://example.com").await;
+        assert!(response
+            .headers()
+            .get("access-control-allow-origin")
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn test_cors_allows_local_dev_origin() {
+        let response = preflight("http://localhost:5173").await;
+        assert_eq!(
+            response
+                .headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok()),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_desktop_launch_goes_through_tool_policy() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/desktop/launch")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(r#"{"app":"xterm","args":["-e","id"]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        // desktop.launch_app is ConfirmationRequired, and there is no approval
+        // flow yet, so the endpoint must refuse rather than launch.
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }

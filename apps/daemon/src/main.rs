@@ -12,8 +12,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Initialize structured logging
     tracing_subscriber::registry()
         .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,edith_daemon=debug,edith_api=debug,edith_storage=debug".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "info,edith_daemon=debug,edith_api=debug,edith_storage=debug".into()
+            }),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -31,10 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // 3. Initialize Storage
-    info!(
-        "Initializing storage at {:?}",
-        config.storage.database_path
-    );
+    info!("Initializing storage at {:?}", config.storage.database_path);
     let storage = Storage::open(&config.storage.database_path)?;
 
     // 4. Initialize Event Bus
@@ -43,7 +41,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 5. Initialize Model Provider Registry
     info!("Initializing Model Provider Registry...");
     let provider_registry = edith_models::ProviderRegistry::new();
-    let ollama_adapter = std::sync::Arc::new(edith_models::OllamaAdapter::new(&config.models.ollama_url));
+    let ollama_adapter =
+        std::sync::Arc::new(edith_models::OllamaAdapter::new(&config.models.ollama_url));
     provider_registry.register(ollama_adapter).await;
     let mock_provider = std::sync::Arc::new(edith_models::MockProvider::default());
     provider_registry.register(mock_provider).await;
@@ -52,7 +51,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let health_map = provider_registry.check_all_health().await;
     for (id, health) in health_map {
         match health {
-            Ok(h) => info!("Provider [{id}]: {} (latency: {:?}, models: {:?})", h.status, h.latency_ms, h.available_models),
+            Ok(h) => info!(
+                "Provider [{id}]: {} (latency: {:?}, models: {:?})",
+                h.status, h.latency_ms, h.available_models
+            ),
             Err(e) => warn!("Provider [{id}] offline or degraded: {e}"),
         }
     }
@@ -80,11 +82,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Initializing Voice Engine (ASR: {}, TTS: {})...",
         config.voice.asr_provider, config.voice.tts_provider
     );
-    let asr: std::sync::Arc<dyn edith_voice::SpeechRecognizer> = if let Some(ref url) = config.voice.whisper_url {
-        std::sync::Arc::new(edith_voice::WhisperCppRecognizer::new(url))
-    } else {
-        std::sync::Arc::new(edith_voice::MockSpeechRecognizer::default())
-    };
+    let asr: std::sync::Arc<dyn edith_voice::SpeechRecognizer> =
+        if let Some(ref url) = config.voice.whisper_url {
+            std::sync::Arc::new(edith_voice::WhisperCppRecognizer::new(url))
+        } else {
+            std::sync::Arc::new(edith_voice::MockSpeechRecognizer::default())
+        };
     let tts: std::sync::Arc<dyn edith_voice::SpeechSynthesizer> =
         std::sync::Arc::new(edith_voice::MockSpeechSynthesizer);
     let voice = std::sync::Arc::new(edith_voice::VoiceManager::new(
@@ -99,7 +102,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let search = std::sync::Arc::new(edith_search::SearchService::default());
 
     // 9. Initialize Desktop Environment Integrations
-    info!("Initializing Desktop Environment Integrations (metrics, app launcher, window context)...");
+    info!(
+        "Initializing Desktop Environment Integrations (metrics, app launcher, window context)..."
+    );
 
     // 10. Build API Router
     let app_state = AppState::new(
@@ -155,10 +160,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let tower_service = app.clone();
                         tokio::spawn(async move {
                             let socket = hyper_util::rt::TokioIo::new(stream);
-                            let hyper_service = hyper_util::service::TowerToHyperService::new(tower_service);
-                            if let Err(err) = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
-                                .serve_connection(socket, hyper_service)
-                                .await
+                            let hyper_service =
+                                hyper_util::service::TowerToHyperService::new(tower_service);
+                            if let Err(err) = hyper_util::server::conn::auto::Builder::new(
+                                hyper_util::rt::TokioExecutor::new(),
+                            )
+                            .serve_connection(socket, hyper_service)
+                            .await
                             {
                                 warn!("Unix socket connection error: {err}");
                             }

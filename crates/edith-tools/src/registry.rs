@@ -1,9 +1,11 @@
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use serde_json::Value;
 
 use crate::error::{Result, ToolError};
-use crate::native::{BrowserOpenTool, DateTimeTool, FsListTool, FsReadTool, FsWriteTool, SystemCommandTool};
+use crate::native::{
+    BrowserOpenTool, DateTimeTool, FsListTool, FsReadTool, FsWriteTool, SystemCommandTool,
+};
 use crate::policy::{PolicyDecision, PolicyEngine};
 use crate::tool::{DynTool, ToolDescriptor};
 
@@ -77,12 +79,7 @@ impl ToolRegistry {
     }
 
     /// Invoke a tool by name with input arguments, enforcing security policy validation.
-    pub async fn invoke(
-        &self,
-        name: &str,
-        input: Value,
-        policy: &PolicyEngine,
-    ) -> Result<Value> {
+    pub async fn invoke(&self, name: &str, input: Value, policy: &PolicyEngine) -> Result<Value> {
         let tool = self
             .get(name)
             .ok_or_else(|| ToolError::NotFound(format!("Tool '{}' is not registered", name)))?;
@@ -102,7 +99,10 @@ impl ToolRegistry {
             }
             PolicyDecision::Deny { reason } => {
                 tracing::error!(tool = name, reason = %reason, "Tool execution blocked by policy");
-                Err(ToolError::PolicyViolation(format!("Blocked by policy: {}", reason)))
+                Err(ToolError::PolicyViolation(format!(
+                    "Blocked by policy: {}",
+                    reason
+                )))
             }
         }
     }
@@ -134,7 +134,10 @@ mod tests {
     async fn test_datetime_tool_execution() {
         let registry = ToolRegistry::with_builtins();
         let policy = PolicyEngine::default();
-        let result = registry.invoke("datetime.now", serde_json::json!({}), &policy).await.unwrap();
+        let result = registry
+            .invoke("datetime.now", serde_json::json!({}), &policy)
+            .await
+            .unwrap();
 
         assert!(result.get("utc").is_some());
         assert!(result.get("local").is_some());
@@ -188,7 +191,9 @@ mod tests {
             .await
             .unwrap();
         let entries = list_res.get("entries").and_then(|e| e.as_array()).unwrap();
-        assert!(entries.iter().any(|e| e.get("name").unwrap() == "edith_test.txt"));
+        assert!(entries
+            .iter()
+            .any(|e| e.get("name").unwrap() == "edith_test.txt"));
     }
 
     #[tokio::test]
@@ -209,6 +214,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(result.get("success").unwrap(), true);
-        assert!(result.get("stdout").unwrap().as_str().unwrap().contains("EDITH_TOOL_ONLINE"));
+        assert!(result
+            .get("stdout")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("EDITH_TOOL_ONLINE"));
     }
 }

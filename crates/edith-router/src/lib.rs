@@ -102,7 +102,10 @@ mod tests {
             .await
             .unwrap();
 
-        let decision = router.route(&task.id, "Why does ice float on water?", 0).await.unwrap();
+        let decision = router
+            .route(&task.id, "Why does ice float on water?", 0)
+            .await
+            .unwrap();
         assert_eq!(decision.tier, Tier::T2);
 
         // Verify audit in SQLite

@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
-use std::collections::HashMap;
-use serde::{Deserialize, Serialize};
-use tracing::{debug, info};
 use crate::error::DesktopError;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use tracing::{debug, info};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppInfo {
@@ -76,7 +76,7 @@ impl AppLauncher {
         }
 
         let mut app_list: Vec<AppInfo> = apps.into_values().collect();
-        app_list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        app_list.sort_by_key(|a| a.name.to_lowercase());
         app_list
     }
 
@@ -153,10 +153,8 @@ impl AppLauncher {
                     "Terminal" => {
                         terminal = val.eq_ignore_ascii_case("true");
                     }
-                    "NoDisplay" => {
-                        if val.eq_ignore_ascii_case("true") {
-                            no_display = true;
-                        }
+                    "NoDisplay" if val.eq_ignore_ascii_case("true") => {
+                        no_display = true;
                     }
                     _ => {}
                 }
@@ -207,20 +205,32 @@ impl AppLauncher {
                 app.name.to_lowercase().contains(&q)
                     || app.id.to_lowercase().contains(&q)
                     || app.exec.to_lowercase().contains(&q)
-                    || app.generic_name.as_ref().map_or(false, |gn| gn.to_lowercase().contains(&q))
+                    || app
+                        .generic_name
+                        .as_ref()
+                        .is_some_and(|gn| gn.to_lowercase().contains(&q))
             })
             .collect()
     }
 
-    pub async fn launch_app(&self, app_id_or_name: &str, args: &[String]) -> Result<u32, DesktopError> {
+    pub async fn launch_app(
+        &self,
+        app_id_or_name: &str,
+        args: &[String],
+    ) -> Result<u32, DesktopError> {
         let apps = self.discover_apps().await;
         let matched = apps
             .iter()
-            .find(|a| a.id.eq_ignore_ascii_case(app_id_or_name) || a.name.eq_ignore_ascii_case(app_id_or_name))
+            .find(|a| {
+                a.id.eq_ignore_ascii_case(app_id_or_name)
+                    || a.name.eq_ignore_ascii_case(app_id_or_name)
+            })
             .or_else(|| {
                 apps.iter().find(|a| {
                     a.id.to_lowercase().contains(&app_id_or_name.to_lowercase())
-                        || a.name.to_lowercase().contains(&app_id_or_name.to_lowercase())
+                        || a.name
+                            .to_lowercase()
+                            .contains(&app_id_or_name.to_lowercase())
                 })
             })
             .ok_or_else(|| DesktopError::AppNotFound(app_id_or_name.to_string()))?;
@@ -242,9 +252,9 @@ impl AppLauncher {
         }
 
         // Spawn detached process
-        let child = cmd
-            .spawn()
-            .map_err(|e| DesktopError::LaunchFailed(format!("Failed to spawn '{}': {}", program, e)))?;
+        let child = cmd.spawn().map_err(|e| {
+            DesktopError::LaunchFailed(format!("Failed to spawn '{}': {}", program, e))
+        })?;
 
         let pid = child.id().unwrap_or(0);
         info!("Spawned process '{}' with PID {}", program, pid);
@@ -279,7 +289,10 @@ Categories=GNOME;GTK;Utility;TextEditor;
         assert_eq!(app.exec, "gedit");
         assert_eq!(app.icon.as_deref(), Some("org.gnome.gedit"));
         assert!(!app.terminal);
-        assert_eq!(app.categories, vec!["GNOME", "GTK", "Utility", "TextEditor"]);
+        assert_eq!(
+            app.categories,
+            vec!["GNOME", "GTK", "Utility", "TextEditor"]
+        );
     }
 
     #[test]
@@ -298,7 +311,13 @@ NoDisplay=true
 
     #[test]
     fn test_clean_exec() {
-        assert_eq!(AppLauncher::clean_exec("google-chrome-stable %U"), "google-chrome-stable");
-        assert_eq!(AppLauncher::clean_exec("vlc --started-from-file %F"), "vlc --started-from-file");
+        assert_eq!(
+            AppLauncher::clean_exec("google-chrome-stable %U"),
+            "google-chrome-stable"
+        );
+        assert_eq!(
+            AppLauncher::clean_exec("vlc --started-from-file %F"),
+            "vlc --started-from-file"
+        );
     }
 }

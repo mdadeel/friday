@@ -2,7 +2,7 @@ use crate::error::{EdithError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EdithConfig {
     #[serde(default)]
     pub server: ServerConfig,
@@ -14,18 +14,6 @@ pub struct EdithConfig {
     pub security: SecurityConfig,
     #[serde(default)]
     pub voice: VoiceConfig,
-}
-
-impl Default for EdithConfig {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            storage: StorageConfig::default(),
-            models: ModelsConfig::default(),
-            security: SecurityConfig::default(),
-            voice: VoiceConfig::default(),
-        }
-    }
 }
 
 impl EdithConfig {
@@ -53,18 +41,13 @@ pub struct ServerConfig {
     pub auth_token: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransportMode {
     Unix,
     Tcp,
+    #[default]
     Both,
-}
-
-impl Default for TransportMode {
-    fn default() -> Self {
-        TransportMode::Both
-    }
 }
 
 fn default_socket_path() -> PathBuf {
@@ -81,6 +64,14 @@ fn default_tcp_host() -> String {
 
 fn default_tcp_port() -> u16 {
     4242
+}
+
+impl ServerConfig {
+    /// Path of the file where the daemon stores its bearer token for local
+    /// clients: `token` next to the Unix socket.
+    pub fn token_path(&self) -> Option<PathBuf> {
+        self.socket_path.parent().map(|dir| dir.join("token"))
+    }
 }
 
 impl Default for ServerConfig {
@@ -234,3 +225,19 @@ impl Default for VoiceConfig {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_path_sits_next_to_socket() {
+        let config = EdithConfig::load_from_str(
+            "[server]\nsocket_path = \"/run/user/1000/edith/api.sock\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config.server.token_path(),
+            Some(PathBuf::from("/run/user/1000/edith/token"))
+        );
+    }
+}

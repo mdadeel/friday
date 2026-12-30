@@ -17,9 +17,7 @@ async fn test_end_to_end_conversation_streaming_and_persistence() {
     let mut rx = event_bus.subscribe();
 
     let models = ProviderRegistry::new();
-    models
-        .register(Arc::new(MockProvider::default()))
-        .await;
+    models.register(Arc::new(MockProvider::default())).await;
 
     let state = AppState::new(storage.clone(), event_bus, models, None);
     let app = create_router(state);
@@ -104,7 +102,11 @@ async fn test_end_to_end_conversation_streaming_and_persistence() {
 
     // 4. Verify SQLite turn persistence (User + Assistant)
     let turns = storage.list_turns(&session_id).await.unwrap();
-    assert_eq!(turns.len(), 2, "Expected user turn and assistant turn in database");
+    assert_eq!(
+        turns.len(),
+        2,
+        "Expected user turn and assistant turn in database"
+    );
     assert_eq!(turns[0].role, "user");
     assert_eq!(turns[0].content, "Hello EDITH");
     assert_eq!(turns[1].role, "assistant");
@@ -415,7 +417,9 @@ async fn test_memory_items_endpoints_lifecycle() {
                 .method("PATCH")
                 .uri(format!("/v1/memory/items/{memory_id}"))
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"content": "Primary language is Modern Rust", "user_confirmed": true}"#))
+                .body(Body::from(
+                    r#"{"content": "Primary language is Modern Rust", "user_confirmed": true}"#,
+                ))
                 .unwrap(),
         )
         .await
@@ -453,9 +457,7 @@ async fn test_voice_api_endpoints_and_privacy() {
     let storage = Storage::open_in_memory().expect("Storage in-memory open failed");
     let event_bus = EventBus::new(64);
     let models = ProviderRegistry::new();
-    models
-        .register(Arc::new(MockProvider::default()))
-        .await;
+    models.register(Arc::new(MockProvider::default())).await;
 
     let state = AppState::new(storage.clone(), event_bus, models, None);
     let app = create_router(state);
@@ -567,7 +569,9 @@ async fn test_voice_api_endpoints_and_privacy() {
                 .method("POST")
                 .uri("/v1/voice/tts")
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"text": "Hello world, EDITH is fully operational."}"#))
+                .body(Body::from(
+                    r#"{"text": "Hello world, EDITH is fully operational."}"#,
+                ))
                 .unwrap(),
         )
         .await
@@ -588,9 +592,7 @@ async fn test_search_endpoints_and_ssrf_protection() {
     let storage = Storage::open_in_memory().expect("Storage in-memory open failed");
     let event_bus = EventBus::new(64);
     let models = ProviderRegistry::new();
-    models
-        .register(Arc::new(MockProvider::default()))
-        .await;
+    models.register(Arc::new(MockProvider::default())).await;
 
     let state = AppState::new(storage.clone(), event_bus, models, None);
     let app = create_router(state);
@@ -658,10 +660,7 @@ async fn test_search_endpoints_and_ssrf_protection() {
     )
     .unwrap();
     let tools = val["tools"].as_array().unwrap();
-    let tool_names: Vec<&str> = tools
-        .iter()
-        .map(|t| t["name"].as_str().unwrap())
-        .collect();
+    let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
 
     assert!(tool_names.contains(&"web.search"));
     assert!(tool_names.contains(&"web.fetch"));
@@ -747,5 +746,3 @@ async fn test_desktop_endpoints_metrics_apps_window() {
     assert!(val["session_type"].is_string());
     assert!(val["desktop_environment"].is_string());
 }
-
-

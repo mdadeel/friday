@@ -37,7 +37,11 @@ pub struct AgentRuntime {
 impl AgentRuntime {
     pub fn new(storage: Storage, event_bus: EventBus, models: ProviderRegistry) -> Self {
         let executor = Arc::new(ExecutionEngine::new(event_bus.clone()));
-        let router = Arc::new(ModelRouter::new(storage.clone(), event_bus.clone(), models.clone()));
+        let router = Arc::new(ModelRouter::new(
+            storage.clone(),
+            event_bus.clone(),
+            models.clone(),
+        ));
         let memory = Arc::new(MemoryService::new(storage.clone(), event_bus.clone()));
         Self {
             storage,
@@ -60,7 +64,11 @@ impl AgentRuntime {
             tool_registry,
             edith_tools::policy::PolicyEngine::default(),
         ));
-        let router = Arc::new(ModelRouter::new(storage.clone(), event_bus.clone(), models.clone()));
+        let router = Arc::new(ModelRouter::new(
+            storage.clone(),
+            event_bus.clone(),
+            models.clone(),
+        ));
         let memory = Arc::new(MemoryService::new(storage.clone(), event_bus.clone()));
         Self {
             storage,
@@ -86,6 +94,10 @@ impl AgentRuntime {
 
     pub fn tool_registry(&self) -> &edith_tools::ToolRegistry {
         self.executor.tool_registry()
+    }
+
+    pub fn policy_engine(&self) -> &edith_tools::PolicyEngine {
+        self.executor.policy_engine()
     }
 
     pub fn format_tools_prompt(&self) -> String {
@@ -120,9 +132,17 @@ impl AgentRuntime {
         self.publish_task_event(task_id, "task.state_changed", "planning", session_id);
 
         // 2. Fetch turns & build context with available tool capabilities and persistent memory
-        let turns = self.storage.list_turns(session_id).await.unwrap_or_default();
+        let turns = self
+            .storage
+            .list_turns(session_id)
+            .await
+            .unwrap_or_default();
         let tools_prompt = self.format_tools_prompt();
-        let memory_context = self.memory.get_context_for_prompt(10).await.unwrap_or_default();
+        let memory_context = self
+            .memory
+            .get_context_for_prompt(10)
+            .await
+            .unwrap_or_default();
 
         let mut context_builder = ContextBuilder::new().with_tools_prompt(tools_prompt);
         if !memory_context.is_empty() {
@@ -157,7 +177,13 @@ impl AgentRuntime {
 
             let turn = self
                 .storage
-                .append_turn(session_id, "assistant", &answer, None, Some(&route_decision.id))
+                .append_turn(
+                    session_id,
+                    "assistant",
+                    &answer,
+                    None,
+                    Some(&route_decision.id),
+                )
                 .await?;
 
             self.event_bus.publish(
@@ -198,9 +224,22 @@ impl AgentRuntime {
         let lower_obj = objective.to_lowercase();
 
         // 6. Autonomous Grounding & Tool Execution (ReAct Pre-Execution)
-        if lower_obj.contains("search") || lower_obj.contains("look up") || lower_obj.contains("find online") || lower_obj.contains("research") {
-            let query = objective.replace("search for", "").replace("search", "").replace("look up", "").trim().to_string();
-            let q = if query.is_empty() { objective.to_string() } else { query };
+        if lower_obj.contains("search")
+            || lower_obj.contains("look up")
+            || lower_obj.contains("find online")
+            || lower_obj.contains("research")
+        {
+            let query = objective
+                .replace("search for", "")
+                .replace("search", "")
+                .replace("look up", "")
+                .trim()
+                .to_string();
+            let q = if query.is_empty() {
+                objective.to_string()
+            } else {
+                query
+            };
 
             self.event_bus.publish(
                 EventEnvelope::new(
@@ -215,7 +254,16 @@ impl AgentRuntime {
                 .with_task(task_id),
             );
 
-            if let Ok(res) = self.executor.tool_registry().invoke("web.search", serde_json::json!({"query": q, "limit": 4}), self.executor.policy_engine()).await {
+            if let Ok(res) = self
+                .executor
+                .tool_registry()
+                .invoke(
+                    "web.search",
+                    serde_json::json!({"query": q, "limit": 4}),
+                    self.executor.policy_engine(),
+                )
+                .await
+            {
                 self.event_bus.publish(
                     EventEnvelope::new(
                         "tool.completed",
@@ -234,7 +282,11 @@ impl AgentRuntime {
                     objective, res
                 )));
             }
-        } else if lower_obj.contains("system metrics") || lower_obj.contains("cpu usage") || lower_obj.contains("ram usage") || lower_obj.contains("telemetry") {
+        } else if lower_obj.contains("system metrics")
+            || lower_obj.contains("cpu usage")
+            || lower_obj.contains("ram usage")
+            || lower_obj.contains("telemetry")
+        {
             self.event_bus.publish(
                 EventEnvelope::new(
                     "tool.invoking",
@@ -248,7 +300,16 @@ impl AgentRuntime {
                 .with_task(task_id),
             );
 
-            if let Ok(res) = self.executor.tool_registry().invoke("desktop.system_metrics", serde_json::json!({}), self.executor.policy_engine()).await {
+            if let Ok(res) = self
+                .executor
+                .tool_registry()
+                .invoke(
+                    "desktop.system_metrics",
+                    serde_json::json!({}),
+                    self.executor.policy_engine(),
+                )
+                .await
+            {
                 self.event_bus.publish(
                     EventEnvelope::new(
                         "tool.completed",
@@ -267,7 +328,10 @@ impl AgentRuntime {
                     res
                 )));
             }
-        } else if lower_obj.contains("list files") || lower_obj.contains("show files") || lower_obj.contains("files in repo") {
+        } else if lower_obj.contains("list files")
+            || lower_obj.contains("show files")
+            || lower_obj.contains("files in repo")
+        {
             self.event_bus.publish(
                 EventEnvelope::new(
                     "tool.invoking",
@@ -281,7 +345,16 @@ impl AgentRuntime {
                 .with_task(task_id),
             );
 
-            if let Ok(res) = self.executor.tool_registry().invoke("fs.list_dir", serde_json::json!({"path": "."}), self.executor.policy_engine()).await {
+            if let Ok(res) = self
+                .executor
+                .tool_registry()
+                .invoke(
+                    "fs.list_dir",
+                    serde_json::json!({"path": "."}),
+                    self.executor.policy_engine(),
+                )
+                .await
+            {
                 self.event_bus.publish(
                     EventEnvelope::new(
                         "tool.completed",
@@ -308,10 +381,18 @@ impl AgentRuntime {
             || objective.to_lowercase().contains("build");
 
         if is_complex_task {
-            self.execute_complex_plan(session_id, task_id, objective, cancel_token).await
+            self.execute_complex_plan(session_id, task_id, objective, cancel_token)
+                .await
         } else {
             // Conversational direct execution with chosen route
-            self.execute_conversational(session_id, task_id, &route_decision, messages, cancel_token).await
+            self.execute_conversational(
+                session_id,
+                task_id,
+                &route_decision,
+                messages,
+                cancel_token,
+            )
+            .await
         }
     }
 
@@ -364,7 +445,11 @@ impl AgentRuntime {
                 final_state: TaskState::Cancelled,
                 response: "Plan execution was cancelled or failed".to_string(),
                 thinking: None,
-                steps_executed: plan.steps.iter().filter(|s| s.status == crate::plan::StepStatus::Completed).count(),
+                steps_executed: plan
+                    .steps
+                    .iter()
+                    .filter(|s| s.status == crate::plan::StepStatus::Completed)
+                    .count(),
             });
         }
 
@@ -406,7 +491,10 @@ impl AgentRuntime {
         // Record episodic memory of plan completion
         let _ = self
             .memory
-            .record_episodic_event(session_id, &format!("Objective '{}' completed: {}", objective, response_summary))
+            .record_episodic_event(
+                session_id,
+                &format!("Objective '{}' completed: {}", objective, response_summary),
+            )
             .await;
 
         Ok(AgentExecutionResult {
@@ -546,7 +634,10 @@ impl AgentRuntime {
         // Record episodic memory of turn interaction
         let _ = self
             .memory
-            .record_episodic_event(session_id, &format!("Completed response in session: {}", session_id))
+            .record_episodic_event(
+                session_id,
+                &format!("Completed response in session: {}", session_id),
+            )
             .await;
 
         Ok(AgentExecutionResult {
@@ -582,7 +673,9 @@ impl AgentRuntime {
             }
         }
 
-        Err(EdithError::Agent("No model provider available in registry".to_string()))
+        Err(EdithError::Agent(
+            "No model provider available in registry".to_string(),
+        ))
     }
 
     async fn handle_cancellation(&self, task_id: &str, session_id: &str) -> Result<(), EdithError> {

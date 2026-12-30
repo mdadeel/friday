@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
-use async_trait::async_trait;
 use crate::error::DesktopError;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WindowInfo {
@@ -34,8 +34,10 @@ impl LinuxDesktopInspector {
 #[async_trait]
 impl WindowInspector for LinuxDesktopInspector {
     async fn get_active_window(&self) -> Result<WindowInfo, DesktopError> {
-        let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "wayland".to_string());
-        let desktop_env = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "ubuntu:GNOME".to_string());
+        let session_type =
+            std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "wayland".to_string());
+        let desktop_env =
+            std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "ubuntu:GNOME".to_string());
         let display = std::env::var("WAYLAND_DISPLAY")
             .or_else(|_| std::env::var("DISPLAY"))
             .unwrap_or_else(|_| "wayland-0".to_string());

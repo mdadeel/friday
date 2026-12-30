@@ -106,12 +106,9 @@ impl ModelProvider for OllamaAdapter {
         let url = format!("{}/api/tags", self.base_url);
         let start = Instant::now();
 
-        let response = self
-            .client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| EdithError::Internal(format!("Failed to connect to Ollama at {url}: {e}")))?;
+        let response = self.client.get(&url).send().await.map_err(|e| {
+            EdithError::Internal(format!("Failed to connect to Ollama at {url}: {e}"))
+        })?;
 
         let latency_ms = start.elapsed().as_millis() as u64;
 
@@ -122,10 +119,9 @@ impl ModelProvider for OllamaAdapter {
             )));
         }
 
-        let tags: OllamaTagsResponse = response
-            .json()
-            .await
-            .map_err(|e| EdithError::Internal(format!("Failed to parse Ollama tags response: {e}")))?;
+        let tags: OllamaTagsResponse = response.json().await.map_err(|e| {
+            EdithError::Internal(format!("Failed to parse Ollama tags response: {e}"))
+        })?;
 
         let available_models = tags.models.into_iter().map(|m| m.name).collect();
 
@@ -184,10 +180,9 @@ impl ModelProvider for OllamaAdapter {
             )));
         }
 
-        let chat_resp: OllamaChatResponse = resp
-            .json()
-            .await
-            .map_err(|e| EdithError::Internal(format!("Failed to parse Ollama chat response: {e}")))?;
+        let chat_resp: OllamaChatResponse = resp.json().await.map_err(|e| {
+            EdithError::Internal(format!("Failed to parse Ollama chat response: {e}"))
+        })?;
 
         let usage = match (chat_resp.prompt_eval_count, chat_resp.eval_count) {
             (Some(prompt), Some(eval)) => Some(TokenUsage {
@@ -291,8 +286,13 @@ impl ModelProvider for OllamaAdapter {
                                     .map(|s| s.to_string())
                                     .or(Some("stop".to_string()));
 
-                                let prompt = val.get("prompt_eval_count").and_then(|c| c.as_u64()).unwrap_or(0) as u32;
-                                let eval = val.get("eval_count").and_then(|c| c.as_u64()).unwrap_or(0) as u32;
+                                let prompt =
+                                    val.get("prompt_eval_count")
+                                        .and_then(|c| c.as_u64())
+                                        .unwrap_or(0) as u32;
+                                let eval =
+                                    val.get("eval_count").and_then(|c| c.as_u64()).unwrap_or(0)
+                                        as u32;
                                 usage = Some(TokenUsage {
                                     prompt_tokens: prompt,
                                     completion_tokens: eval,

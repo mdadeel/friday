@@ -61,8 +61,13 @@ impl SearchProvider for MockSearchProvider {
             },
             SearchResult {
                 title: format!("{query} - Architecture and Best Practices"),
-                url: format!("https://example.org/articles/{}", urlencoding::encode(query)),
-                snippet: format!("In-depth architectural overview and production best practices for {query}."),
+                url: format!(
+                    "https://example.org/articles/{}",
+                    urlencoding::encode(query)
+                ),
+                snippet: format!(
+                    "In-depth architectural overview and production best practices for {query}."
+                ),
                 provider: "mock".to_string(),
                 rank: 2,
             },
@@ -108,11 +113,16 @@ impl SearchProvider for DuckDuckGoProvider {
         let res = self
             .client
             .post(&url)
-            .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0",
+            )
             .header("Accept", "text/html")
             .send()
             .await
-            .map_err(|e| SearchError::ProviderUnavailable("duckduckgo".to_string(), e.to_string()))?;
+            .map_err(|e| {
+                SearchError::ProviderUnavailable("duckduckgo".to_string(), e.to_string())
+            })?;
 
         if !res.status().is_success() {
             return Err(SearchError::ProviderUnavailable(
@@ -128,7 +138,8 @@ impl SearchProvider for DuckDuckGoProvider {
 
         let mut results = Vec::new();
         // Regex to parse DuckDuckGo HTML results: class="result__snippet" and class="result__url"
-        let title_link_re = Regex::new(r#"<a[^>]+class="result__url"[^>]+href="([^"]+)"[^>]*>(.*?)</a>"#).unwrap();
+        let title_link_re =
+            Regex::new(r#"<a[^>]+class="result__url"[^>]+href="([^"]+)"[^>]*>(.*?)</a>"#).unwrap();
         let snippet_re = Regex::new(r#"<a[^>]+class="result__snippet"[^>]*>(.*?)</a>"#).unwrap();
 
         let links: Vec<(String, String)> = title_link_re
@@ -165,7 +176,10 @@ impl SearchProvider for DuckDuckGoProvider {
 
 fn strip_tags(html: &str) -> String {
     let re = Regex::new(r"<[^>]+>").unwrap();
-    re.replace_all(html, " ").split_whitespace().collect::<Vec<_>>().join(" ")
+    re.replace_all(html, " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn clean_ddg_url(raw: &str) -> String {

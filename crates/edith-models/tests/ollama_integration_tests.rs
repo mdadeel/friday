@@ -20,7 +20,11 @@ async fn test_ollama_live_health_and_completion() {
     println!("Ollama available models: {:?}", health.available_models);
 
     // Pick qwen3:0.6b or first available model
-    let model = if health.available_models.iter().any(|m| m.contains("qwen3:0.6b")) {
+    let model = if health
+        .available_models
+        .iter()
+        .any(|m| m.contains("qwen3:0.6b"))
+    {
         "qwen3:0.6b"
     } else {
         &health.available_models[0]
